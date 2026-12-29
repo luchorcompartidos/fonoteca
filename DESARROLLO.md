@@ -14,18 +14,18 @@
 | URL publicada | https://luchorcompartidos.github.io/fonoteca/ |
 | Tipo | Web HTML instalable (PWA), para celular y PC |
 | Estado | Prototipo |
-| Última versión (Release) | v0.0.2 — 2026-12-29 |
+| Última versión (Release) | v0.0.3 — 2026-12-29 |
 | Se conecta con | YouTube, SoundCloud, Bandcamp y Spotify (reproductores y vistas previas oficiales); Deezer, Apple Music, MusicBrainz y Wikidata (datos, sin clave); Firebase **notas-pro-2026** (mismas cuentas que ANote... y LISTAS; reglas: bloque «FONOTECA» de `firestore.rules` del repo notas, marca 1); ayudante opcional en Apps Script |
 | Dispositivos viejos (Android 5/6) | No aplica (sin APK) |
 | Guías del repo home que aplican | ESTANDAR-VERSIONES.md; de GUIA-TECNICA.md: «Entorno de Claude para probar», «Firebase: reglas publicadas solas», «Web instalable (PWA)», «Reproductores de música incrustados» (solo si la tarea toca ese tema) |
 
 ## 2. Etapa actual
-**Etapa 1 — Primera versión en uso (v0.0.2)**
+**Etapa 1 — Primera versión en uso (v0.0.3)**
 - Objetivo: juntar música de un artista aunque esté en plataformas distintas, armar listas mixtas y reproducirlas.
-- En curso: nada a medio hacer en el código. Falta la prueba del usuario de la v0.0.2 y crear el ayudante.
+- En curso: nada a medio hacer en el código. Falta la prueba del usuario de la v0.0.3 y crear el ayudante.
 
 ## 3. Pendientes (en orden: el primero es la próxima tarea)
-1. Prueba del usuario de **v0.0.2**, en el celular y en la PC. Listo cuando:
+1. Prueba del usuario de **v0.0.3**, en el celular y en la PC. Listo cuando:
    - **Buscar**: «Cron» aparece primero, con su último disco; al entrar, las pestañas van Spotify, YouTube, Bandcamp y SoundCloud, y el resultado de «Leer» se entiende.
    - **Editar un link** (⋮ → lápiz), desde la Biblioteca y desde una lista: el tema se actualiza.
    - **YouTube plegado**: sigue sonando con el video chico en la esquina elegida, y la «x» lo cierra.
@@ -57,5 +57,5 @@
 - Mensajes al leer links: `mensaje({ t, que, hacer })` debajo del cuadro; los errores de `fuentes.js` traen las dos partes (`falla(que, hacer)`).
 - Configuración / servicios: `firebase-config.js` (app web de ANote...); `REGLAS_VER` en `guardado.js` va junto con el bloque de reglas del repo notas (se publican solas desde ahí).
 - Cómo se publica: push a `main` → GitHub Pages (Deploy from a branch, `main` / raíz). `release.yml` crea tag y Release.
-- Cómo se prueba: `python3 pruebas/prueba.py [carpeta de capturas]` (Playwright, 108 controles, con todas las plataformas simuladas). Con los servicios reales: copia temporal en `pruebas/proxima/` (commit `[skip release]`) y navegador integrado; así se probaron el 2026-12-29 Cron, los links de Spotify, YouTube plegado y los perfiles de SoundCloud y YouTube.
+- Cómo se prueba: `python3 pruebas/prueba.py [carpeta de capturas]` (Playwright, 109 controles, con todas las plataformas simuladas). Con los servicios reales: copia temporal en `pruebas/proxima/` (commit `[skip release]`) y navegador integrado; así se probaron el 2026-12-29 Cron, los links de Spotify, YouTube plegado y los perfiles de SoundCloud y YouTube.
 - Releases: según `ESTANDAR-VERSIONES.md` del repo home (`[major]` / `[minor]` / `[patch]` / `[skip release]` en el commit; cambios que no tocan la app van sin release).

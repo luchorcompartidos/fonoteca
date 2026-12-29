@@ -453,7 +453,7 @@ const PANELES = ["sp", "yt", "bc", "sc"];
 let paginas = {};   // lo que la persona ya eligió para cada nombre, así no se pregunta de nuevo: { dz número de Deezer, links [sus páginas] }
 function recordar(n, x) {
   const k = normArtista(n), e = paginas[k] || {}, links = [...(x.links || []), ...(e.links || []).filter((l) => !(x.links || []).some((y) => y.p === l.p))];
-  paginas[k] = x.dz && e.dz !== x.dz ? { dz: x.dz, links: x.links || [] } : { ...e, ...x, links };
+  paginas[k] = x.dz && e.dz && e.dz !== x.dz ? { dz: x.dz, links: x.links || [] } : { ...e, ...x, links };   // si eligió a otro con el mismo nombre, las páginas del anterior no sirven
   kv.poner("paginas", paginas).catch(() => {});
 }
 function buscar(dz = "0", n = "", modo = "") {
@@ -461,8 +461,8 @@ function buscar(dz = "0", n = "", modo = "") {
   if (BU.k !== k) {
     if (+dz && !modo) recordar(n, { dz: +dz });
     const sabe = (!modo && paginas[normArtista(n)]) || {};
-    Object.assign(BU, { k, dz: +dz || sabe.dz || 0, n, modo, img: "", ficha: null, tocayos: [], info: { links: (sabe.links || []).slice(), candidatos: [], buscando: !modo }, p: V.abrirEn || "sp", sel: new Map(), pag: {}, q: n });
-    V.abrirEn = "";
+    Object.assign(BU, { k, dz: +dz || sabe.dz || 0, n, modo, img: V.foto || "", ficha: null, tocayos: [], info: { links: (sabe.links || []).slice(), candidatos: [], buscando: !modo }, p: V.abrirEn || "sp", sel: new Map(), pag: {}, q: n });
+    V.abrirEn = V.foto = "";
     if (!modo) ubicar();
   }
   return `${volver("#/agregar", "Agregar")}<div class="cabv"><span id="bu-img" class="tapa gr red"${BU.img ? "" : " hidden"}>${tapa(BU.img)}</span><div><h1>${esc(n)}</h1><p id="bu-sub">${subFicha()}</p></div></div><div id="bu-links">${linksFicha(BU.info)}</div>
@@ -489,7 +489,7 @@ async function ubicar(mbid) {
     if (!BU.dz && iguales.length === 1) BU.dz = iguales[0].dz;
     BU.tocayos = BU.dz ? [] : iguales;
     const x = iguales.find((y) => y.dz === BU.dz);
-    if (x) { BU.img = x.img; BU.ficha = { discos: x.discos }; pintarFicha(); F.ultimoDisco(x.dz).then((u) => { if (vale() && u) { BU.ficha.ult = u; pintarFicha(); } }, () => {}); }
+    if (x) { BU.img = x.img || BU.img; BU.ficha = { discos: x.discos }; pintarFicha(); F.ultimoDisco(x.dz).then((u) => { if (vale() && u) { BU.ficha.ult = u; pintarFicha(); } }, () => {}); }
   }
   await F.ubicarArtista({ dz: mbid ? 0 : BU.dz, nombre: BU.n, mbid, links: BU.info.links, unico: iguales.length < 2 }, (info) => {
     if (!vale()) return;
@@ -815,9 +815,14 @@ function guardarCands(xs) {
   return r;
 }
 const contarAgregado = (r, enL = "") => aviso([r.nuevas && `${temas(r.nuevas)} ${r.nuevas === 1 ? "agregado" : "agregados"}`, r.sumadas && `${r.sumadas === 1 ? "un link sumado a un tema que ya tenías" : `${r.sumadas} links sumados a temas que ya tenías`}`, r.repetidas && `${r.repetidas === 1 ? "uno ya estaba" : `${r.repetidas} ya estaban`}`].filter(Boolean).join(", ").replace(/^./, (x) => x.toUpperCase()) + (enL ? `, en «${enL}»` : "") + ".", { n: "Ver", f: () => { const c = D.c.get(r.ids[0]); ir(c && c.a ? "#/artista/" + E(c.a) : "#/"); } });
+function reconocido(a, dz) {
+  if ((paginas[normArtista(a)] || {}).dz) return;
+  recordar(a, { dz });
+  if (BU.tocayos && BU.tocayos.length && normArtista(BU.n) === normArtista(a)) { BU.dz = dz; BU.tocayos = []; ubicar(); }
+}
 async function completarNuevas(ids) {   // disco, portada y duración desde el catálogo de consulta, sin frenar nada
   const faltan = ids.map((id) => D.c.get(id)).filter((c) => c && c.k === "c" && c.a && !c.d), listos = [];
-  for (let i = 0; i < faltan.length; i += 3) await Promise.all(faltan.slice(i, i + 3).map(async (c) => { const m = await F.completar(c).catch(() => null), x = D.c.get(c.id); if (m && x && !x.d && x.t === c.t && x.a === c.a) listos.push({ ...x, d: m.d, y: x.y || m.y, n: x.n || m.n, dur: x.dur || m.dur, img: x.l[0].p === "yt" || !x.img ? m.img || x.img : x.img }); }));
+  for (let i = 0; i < faltan.length; i += 3) await Promise.all(faltan.slice(i, i + 3).map(async (c) => { const m = await F.completar(c).catch(() => null), x = D.c.get(c.id); if (m && m.dz) reconocido(c.a, m.dz); if (m && x && !x.d && x.t === c.t && x.a === c.a) listos.push({ ...x, d: m.d, y: x.y || m.y, n: x.n || m.n, dur: x.dur || m.dur, img: x.l[0].p === "yt" || !x.img ? m.img || x.img : x.img }); }));
   if (listos.length) guardar(listos);
 }
 
@@ -922,7 +927,7 @@ const A = {
   agPagina: (b) => {   // la página de un artista: desde ahí se eligen sus temas, y queda recordada como suya
     const li = b.closest("[data-r]"), x = AG.items.find((y) => y.id === li.dataset.r), n = x.a.trim(), c = $("input", li);
     if (!n) { c.focus(); return aviso("Escribí cómo se llama el artista."); }
-    recordar(n, { links: [linkDe(x.l)] }); BU.k = ""; V.abrirEn = PANELES.includes(x.l.p) ? x.l.p : "sp"; ir("#/buscar/0/" + E(n));
+    recordar(n, { links: [linkDe(x.l)] }); BU.k = ""; V.abrirEn = PANELES.includes(x.l.p) ? x.l.p : "sp"; V.foto = x.img; ir("#/buscar/0/" + E(n));
   },
   agGuardar: async () => {
     const xs = AG.items.filter((x) => x.est === "ok" && x.l.k !== "a" && x.t.trim()).map((x) => ({ ...x, t: x.t.trim(), a: x.a.trim() })), idL = AG.lista;
@@ -948,7 +953,11 @@ const A = {
   cerrarLec: () => { cortarLecturas(); $("#lec").replaceChildren(); },
   candBib: () => guardarCands([...BU.sel.values()]), candLista: () => { const xs = [...BU.sel.values()]; elegirLista([]); elegirLista.ids = () => guardarCands(xs).ids; }, candNada: () => { BU.sel.clear(); pintarPanel(); pintarAcc(); },
   otroArtista: () => {
-    if (BU.tocayos.length) return abrirHoja(`${cabH("¿Cuál es?")}<ul class="grupos">${BU.tocayos.map((x) => filaArtista(x, null, false)).join("")}</ul>`);
+    if (BU.tocayos.length) {
+      const det = {}, ver = () => abrirHoja(`${cabH("¿Cuál es?")}<ul class="grupos">${BU.tocayos.map((x) => filaArtista(x, det[x.dz], false)).join("")}</ul>`, "cual", true);
+      ver();
+      return Promise.all(BU.tocayos.slice(0, 8).map((x) => F.ultimoDisco(x.dz).then((u) => { if (u) det[x.dz] = u; }, () => {}))).then(() => { if (hoja.open && hoja.className === "cual") ver(); });
+    }
     abrirHoja(`${cabH("¿Es alguno de estos?")}<ul class="opc">${BU.info.candidatos.map((c) => `<li><button type="button" data-a="esteArtista" data-v="${c.mbid}"><span>${esc(c.n)}</span><small>${esc([c.pais, c.nota].filter(Boolean).join(", ") || "Sin más datos")}</small></button></li>`).join("")}<li><button type="button" data-a="ningunArtista"><span>Ninguno</span></button></li></ul>`);
   },
   ningunArtista: () => { BU.info.dudoso = false; cerrarHoja(); pintarFicha(); },

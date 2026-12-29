@@ -330,10 +330,11 @@ export async function completar({ a, t }) {
   const discos = (await Promise.all(de.map((x) => deezer("album/" + x.album.id, 30).then((al) => ({ x, al, p: tipos.indexOf(al.record_type) }), () => null))))
     .filter((y) => y && y.p >= 0 && normArtista((y.al.artist || {}).name) === na)
     .sort((y, z) => y.p - z.p || String(y.al.release_date).localeCompare(String(z.al.release_date)));
-  const m = discos[0], r = { d: "", y: "", n: 0, img: "", dur: bien[0].duration || 0 };
+  const quienes = new Set(bien.map((x) => x.artist.id)), dz = quienes.size === 1 ? bien[0].artist.id || 0 : 0;   // dz: qué artista es, si no hay dudas
+  const m = discos[0], r = { d: "", y: "", n: 0, img: "", dur: bien[0].duration || 0, dz };
   if (!m) return r;
   const n = ((m.al.tracks || {}).data || []).findIndex((x) => x.id === m.x.id);
-  return { d: m.p < 2 ? m.al.title : "", y: String(m.al.release_date || "").slice(0, 4), n: m.p < 2 ? n + 1 : 0, img: m.al.cover_medium || "", dur: m.x.duration || r.dur };
+  return { d: m.p < 2 ? m.al.title : "", y: String(m.al.release_date || "").slice(0, 4), n: m.p < 2 ? n + 1 : 0, img: m.al.cover_medium || "", dur: m.x.duration || r.dur, dz };
 }
 
 // La vista previa de Spotify no dice de quién es: se proponen artistas que tienen un tema (o disco) con ese título
