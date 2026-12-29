@@ -28,7 +28,7 @@ SP = {"1111111111111111111111": "Luchador de Boedo", "2222222222222222222222": "
 GRIS = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90"><rect width="90" height="90" fill="#%s"/><circle cx="45" cy="45" r="26" fill="#fff" opacity=".35"/></svg>'
 
 YT_API = """
-window.YT = { Player: class { constructor(id, o) { this.o = o; const n = typeof id === 'string' ? document.getElementById(id) : id; const f = document.createElement('iframe'); f.src = 'https://www.youtube.com/embed/x'; f.id = n.id; f.width = o.width; f.height = o.height; n.replaceWith(f); this.f = f; if (!(o.playerVars || {}).list) window.__yt = this; this.log = []; setTimeout(() => o.events.onReady({ target: this }), 20); }
+window.YT = { Player: class { constructor(id, o) { this.o = o; const n = typeof id === 'string' ? document.getElementById(id) : id; const lee = n.tagName === 'IFRAME', f = lee ? n : document.createElement('iframe'); if (!lee) { f.src = 'https://www.youtube.com/embed/x'; f.id = n.id; f.width = o.width; f.height = o.height; n.replaceWith(f); window.__yt = this; } this.f = f; this.log = []; setTimeout(() => o.events.onReady({ target: this }), 20); }
   loadVideoById(id) { this.id = id; this.log.push(id); this.t = 0; setTimeout(() => id === 'bbbbbbbbbb1' ? this.o.events.onError({ data: 150 }) : this.est(1), 30); } loadPlaylist(x) { this.id = x.list; this.est(1); }
   est(n) { this.e = n; this.o.events.onStateChange({ data: n }); } playVideo() { this.est(1); } pauseVideo() { this.est(2); } stopVideo() { this.e = 5; } seekTo(s) { this.t = s; } getCurrentTime() { return this.t += .5; } getDuration() { return 200; } getPlaylist() { return ['aaaaaaaaaa1', 'aaaaaaaaaa2']; } getPlaylistIndex() { return 1; } destroy() { this.f.remove(); } } };
 """
@@ -56,8 +56,10 @@ def deezer(ruta, q):
     if ruta.startswith("search/artist"):
         return {"data": [{"id": 77, "name": "Bestia Bebé", "nb_album": 9, "nb_fan": 1000, "picture_medium": "https://img.test/c94f4f.svg"}, {"id": 78, "name": "Bestia", "nb_album": 1, "nb_fan": 3, "picture_medium": ""}]}
     if ruta.startswith("search"):
-        if "Luchador" in q: return {"data": [{"title": "Luchador de Boedo", "title_short": "Luchador de Boedo", "artist": {"name": "Bestia Bebe"}, "album": {"title": "Jugo de Uva", "cover_medium": "https://img.test/4f8bc9.svg"}, "duration": 205}]}
+        if "Luchador" in q: return {"data": [{"id": i, "title": "Luchador de Boedo", "title_short": "Luchador de Boedo", "artist": {"name": "Bestia Bebe"}, "album": {"id": al, "title": "x"}, "duration": 205} for i, al in ((1, 9001), (2, 9002))]}
         return {"data": []}
+    if ruta == "album/9001": return {"id": 9001, "title": "Éxitos de la radio", "record_type": "compile", "artist": {"name": "Varios"}, "release_date": "2009-01-01", "cover_medium": "", "tracks": {"data": [{"id": 1}]}}
+    if ruta == "album/9002": return {"id": 9002, "title": "Jugo de Uva", "record_type": "album", "artist": {"name": "Bestia Bebé"}, "release_date": "2013-05-01", "cover_medium": "https://img.test/4f8bc9.svg", "tracks": {"data": [{"id": 5}, {"id": 2}]}}
     return {"error": {"message": "sin datos"}}
 
 

@@ -228,7 +228,7 @@ const bc = {
       antes = Date.now();
       if (R.estado !== "sonando" || !R.link || R.link.p !== "bc") return;
       R.pos += paso; tiempo();
-      if (R.dur && R.pos >= R.dur + 1.5) termino();
+      if (R.dur && R.pos >= R.dur + 4) termino();   // el toque es anterior al sonido: se da margen
     }, 500);
   },
   toque() { pasa(R.estado === "sonando" ? "pausa" : "sonando"); setTimeout(() => window.focus(), 60); },

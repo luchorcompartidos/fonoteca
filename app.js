@@ -298,7 +298,7 @@ async function leerItem(x, ctx) {
   try {
     const d = await F.datosDeLink(x.l, ctx);
     poner(d); x.est = "ok"; pintarRev(x);
-    if (x.l.k === "c" && x.a && !x.d) { const m = await F.completar(x).catch(() => null); if (m) { poner({ d: x.d || m.d, dur: x.dur || m.dur, img: x.l.p === "yt" || !x.img ? m.img || x.img : x.img }); pintarRev(x); } }
+    if (x.l.k === "c" && x.a && !x.d) { const m = await F.completar(x).catch(() => null); if (m) { poner({ d: x.d || m.d, y: x.y || m.y, n: x.n || m.n, dur: x.dur || m.dur, img: x.l.p === "yt" || !x.img ? m.img || x.img : x.img }); pintarRev(x); } }
   } catch (e) { x.est = "mal"; x.aviso = e.message; pintarRev(x); }
 }
 async function temasDe(l, artista) {   // los temas de un disco o lista, uno por uno
@@ -326,13 +326,16 @@ async function temasSC(l, artista, donde) {
 }
 async function idsDeLista(id, donde) {
   await P.apiYT();
-  const caja = donde || $("#lector"), d = document.createElement("div");
-  caja.replaceChildren(d);
-  const p = await new Promise((ok, no) => { const y = new YT.Player(d, { width: "100%", height: donde ? "220" : "200", playerVars: { listType: "playlist", list: id, playsinline: 1, rel: 0 }, events: { onReady: () => ok(y), onError: () => no(new Error("YouTube no pudo abrir esa lista.")) } }); setTimeout(() => no(new Error("YouTube no respondió.")), 14000); });
-  let ids = null;
-  for (let i = 0; i < 20 && !(ids && ids.length); i++) { ids = p.getPlaylist(); if (!ids || !ids.length) await espera(400); }
-  if (!donde) p.destroy();
-  if (!ids || !ids.length) throw new Error("YouTube no informó los videos de esa lista.");
+  const f = document.createElement("iframe"), caja = donde || $("#lector");
+  f.title = "YouTube"; f.width = "100%"; f.height = donde ? "220" : "200"; f.allow = "autoplay; encrypted-media; picture-in-picture";
+  f.src = `https://www.youtube.com/embed/videoseries?list=${E(id)}&enablejsapi=1&playsinline=1&rel=0&origin=${E(location.origin)}`;
+  caja.replaceChildren(f);
+  let mal = false, ids = null;
+  const p = await Promise.race([new Promise((ok) => { const y = new YT.Player(f, { events: { onReady: () => ok(y), onError: () => { mal = true; } } }); }), espera(14000).then(() => null)]);
+  for (let i = 0; p && i < 16 && !mal && !(ids && ids.length); i++) { await espera(400); ids = p.getPlaylist(); }
+  const hay = ids && ids.length;
+  if (!donde || !hay) caja.replaceChildren();
+  if (!hay) throw new Error(mal ? "YouTube no deja leer estos videos desde otras páginas. Con el ayudante sí se puede." : "YouTube no informó los videos de esa lista.");
   return ids;
 }
 
@@ -351,7 +354,7 @@ function buscar(dz = "0", n = "", modo = "") {
     <div class="subs" role="tablist">${PANELES.map((p) => `<button type="button" role="tab" class="p-${p}" data-a="panel" data-v="${p}" aria-selected="${BU.p === p}">${PLAT[p].n}</button>`).join("")}</div><div id="pan"><div id="pan-a"></div><div id="lec"></div><div id="pan-b"></div></div>`;
 }
 buscar.tras = () => { pintarPanel(); cargarPanel(); };
-const subFicha = (mb, i) => (BU.modo ? "Resultados para ese tema." : i.buscando && !mb ? "Buscando sus páginas oficiales…" : mb ? [mb.pais, mb.desde && "desde " + mb.desde, mb.nota].filter(Boolean).map(esc).join(", ") + "." : "No encontré datos de este artista. Podés buscar igual en cada plataforma.")
+const subFicha = (mb, i) => (BU.modo ? "Resultados para ese tema." : i.buscando && !mb ? "Buscando sus páginas oficiales…" : mb ? [mb.pais, mb.desde && "desde " + mb.desde].filter(Boolean).map(esc).join(", ") + "." : "No encontré datos de este artista. Podés buscar igual en cada plataforma.")
   + (i.candidatos.length > 1 ? ` <button type="button" class="enlace" data-a="otroArtista">¿Es otro ${esc(BU.n)}?</button>` : "");
 const linksFicha = (i) => (i.links.length ? `<p class="paginas">${i.links.map((l) => `<a class="chip p-${l.p}" href="${esc(l.u)}" target="_blank" rel="noopener">${PLAT[l.p].n}${ic("afuera")}</a>`).join("")}</p>` : "");
 async function ubicar(mbid) {
@@ -377,7 +380,7 @@ function panel() {
   const afuera = `<a class="btn" href="${esc(o ? o.u : F.buscarAfuera[p](BU.q || BU.n))}" target="_blank" rel="noopener">${ic("afuera")}${o ? "Abrir su página" : "Buscar"} en ${PLAT[p].n}</a>`;
   let arriba = "";
   if (p === "yt" && con) arriba = `<form class="entrada" data-s="buscarYT"><input name="q" type="search" value="${esc(BU.q)}" aria-label="Buscar en YouTube"><button class="btn pri">Buscar</button></form>${o ? `<p class="nota">${g.hecho === "canal" ? "Son los videos de su canal oficial." : `<button type="button" class="enlace" data-a="canal">Ver los videos de su canal oficial</button>`}</p>` : ""}`;
-  else if (p === "yt" && !(o && /^UC/.test(o.id))) arriba = `<p class="nota">Para buscar en YouTube desde acá hace falta el <a href="#/ajustes">ayudante</a>. Mientras tanto, buscá allá, copiá los links y pegalos abajo.</p>${afuera}`;
+  else if (p === "yt" && (g.msg || !(o && /^UC/.test(o.id)))) arriba = `<p class="nota">Para buscar en YouTube desde acá hace falta el <a href="#/ajustes">ayudante</a>. Mientras tanto, buscá allá, copiá los links y pegalos abajo.</p>${afuera}`;
   else if (p === "sc" && !o) arriba = `<p class="nota">No encontré su perfil oficial. Buscalo en SoundCloud y pegá el link del perfil o de los temas.</p>${afuera}`;
   else if (p === "bc" && !(o && con)) arriba = `<p class="nota">${con ? "No encontré su página oficial." : `Para ver sus temas desde acá hace falta el <a href="#/ajustes">ayudante</a>.`} También podés pegar links, o el código de «Share / Embed» de Bandcamp, que hace que el tema suene acá.</p>${afuera}`;
   else if (p === "sp") arriba = `<p class="nota">Spotify no permite listar sus temas en otras apps. Abrilo allá, en cada tema o disco tocá Compartir, copiá el enlace y pegalo acá. Podés pegar varios juntos.</p>${afuera}`;
@@ -579,7 +582,7 @@ function guardarCands(xs) {
 const contarAgregado = (r, enL = "") => aviso([r.nuevas && `${temas(r.nuevas)} ${r.nuevas === 1 ? "agregado" : "agregados"}`, r.sumadas && `${r.sumadas === 1 ? "un link sumado a un tema que ya tenías" : `${r.sumadas} links sumados a temas que ya tenías`}`, r.repetidas && `${r.repetidas === 1 ? "uno ya estaba" : `${r.repetidas} ya estaban`}`].filter(Boolean).join(", ").replace(/^./, (x) => x.toUpperCase()) + (enL ? `, en «${enL}»` : "") + ".", { n: "Ver", f: () => { const c = D.c.get(r.ids[0]); ir(c && c.a ? "#/artista/" + E(c.a) : "#/"); } });
 async function completarNuevas(ids) {   // disco, portada y duración desde el catálogo de consulta, sin frenar nada
   const faltan = ids.map((id) => D.c.get(id)).filter((c) => c && c.k === "c" && c.a && !c.d), listos = [];
-  for (let i = 0; i < faltan.length; i += 4) await Promise.all(faltan.slice(i, i + 4).map(async (c) => { const m = await F.completar(c).catch(() => null), x = D.c.get(c.id); if (m && x && !x.d) listos.push({ ...x, d: m.d, dur: x.dur || m.dur, img: x.l[0].p === "yt" || !x.img ? m.img || x.img : x.img }); }));
+  for (let i = 0; i < faltan.length; i += 3) await Promise.all(faltan.slice(i, i + 3).map(async (c) => { const m = await F.completar(c).catch(() => null), x = D.c.get(c.id); if (m && x && !x.d) listos.push({ ...x, d: m.d, y: x.y || m.y, n: x.n || m.n, dur: x.dur || m.dur, img: x.l[0].p === "yt" || !x.img ? m.img || x.img : x.img }); }));
   if (listos.length) guardar(listos);
 }
 

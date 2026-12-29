@@ -274,14 +274,22 @@ export async function datosDeLink(l, artista = "") {
   return r;
 }
 
-// Disco, portada, duración y número de tema según el catálogo de Deezer (solo si coinciden artista y título)
+// Disco, año, número, portada y duración según el catálogo de Deezer, solo si coinciden artista y título.
+// Entre varios discos elige el más antiguo del propio artista: ni compilados ni, si se puede, simples.
 export async function completar({ a, t }) {
   if (!a || !t) return null;
-  const limpio = (s) => String(s).replace(/["\\]/g, " ").trim();
-  const d = await deezer(`search?limit=8&q=${E(`artist:"${limpio(a)}" track:"${limpio(t)}"`)}`, 30);
-  const na = normArtista(a), nt = norm(t);
-  const x = (d.data || []).find((y) => normArtista(y.artist.name) === na && (norm(y.title) === nt || norm(y.title_short) === nt));
-  return x ? { d: x.album.title, img: x.album.cover_medium || "", dur: x.duration || 0 } : null;
+  const limpio = (x) => String(x).replace(/["\\]/g, " ").trim(), na = normArtista(a), nt = norm(t);
+  const d = await deezer(`search?limit=15&q=${E(`artist:"${limpio(a)}" track:"${limpio(t)}"`)}`, 30);
+  const bien = (d.data || []).filter((x) => normArtista(x.artist.name) === na && (norm(x.title) === nt || norm(x.title_short) === nt));
+  if (!bien.length) return null;
+  const tipos = ["album", "ep", "single"], de = [...new Map(bien.map((x) => [x.album.id, x])).values()].slice(0, 4);
+  const discos = (await Promise.all(de.map((x) => deezer("album/" + x.album.id, 30).then((al) => ({ x, al, p: tipos.indexOf(al.record_type) }), () => null))))
+    .filter((y) => y && y.p >= 0 && normArtista((y.al.artist || {}).name) === na)
+    .sort((y, z) => y.p - z.p || String(y.al.release_date).localeCompare(String(z.al.release_date)));
+  const m = discos[0], r = { d: "", y: "", n: 0, img: "", dur: bien[0].duration || 0 };
+  if (!m) return r;
+  const n = ((m.al.tracks || {}).data || []).findIndex((x) => x.id === m.x.id);
+  return { d: m.p < 2 ? m.al.title : "", y: String(m.al.release_date || "").slice(0, 4), n: m.p < 2 ? n + 1 : 0, img: m.al.cover_medium || "", dur: m.x.duration || r.dur };
 }
 
 /* ====================== Artistas ====================== */
