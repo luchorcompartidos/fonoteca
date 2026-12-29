@@ -12,9 +12,9 @@
 /* ====================== Estado ====================== */
 
 import { kv } from "./bd.js";
-import { clave, claveLink, mismoLink, ORDEN_SUENA, PLAT } from "./fuentes.js";
+import { clave, claveLink, leerLink, mismoLink, ORDEN_SUENA, PLAT } from "./fuentes.js";
 
-export const D = { c: new Map(), l: new Map(), o: new Map(), v: 0, usuario: null, nube: "no" };   // nube: no | conectando | bien | reglas | sinred
+export const D = { c: new Map(), l: new Map(), o: new Map(), p: new Map(), v: 0, usuario: null, nube: "no" };   // nube: no | conectando | bien | reglas | sinred
 const oyentes = new Set();
 export const alCambiar = (f) => oyentes.add(f);
 export const avisar = () => { D.v++; oyentes.forEach((f) => f()); };
@@ -45,25 +45,28 @@ function sana(c) {
 }
 const sanaLista = (l) => (l && idBien(l.id) && Array.isArray(l.s) ? { ...l, n: String(l.n || "Lista"), s: l.s.filter(idBien) } : null);
 const sanoOrden = (o) => (o && typeof o.k === "string" && Array.isArray(o.v) ? { k: o.k, v: o.v.map(String), act: o.act ? 1 : 0 } : null);
+// Lo que la persona eligió de un artista: cuál es (dz: Deezer, mb: MusicBrainz), sus páginas (l) y las que quitó (no). k: el nombre, como lo compara normArtista
+const sanoArtista = (a) => (a && typeof a.k === "string" && a.k ? { k: a.k, dz: +a.dz || 0, mb: /^[\w-]{1,40}$/.test(a.mb || "") ? a.mb : "", l: [].concat(a.l || []).map((l) => l && leerLink(l.u)).filter((l) => l && l.k === "a" && l.p !== "ot").map(({ p, k, id, u }) => ({ p, k, u, ...(id ? { id } : {}) })), no: [].concat(a.no || []).filter((p) => PLAT[p]) } : null);
 
 /* ====================== Cambios ====================== */
 
 let tLocal = 0;
 function guardarLocal() {
   clearTimeout(tLocal);
-  tLocal = setTimeout(() => { if (!D.usuario) kv.poner("local", { c: [...D.c.values()], l: [...D.l.values()], o: [...D.o.values()] }).catch(() => {}); }, 150);
+  tLocal = setTimeout(() => { if (!D.usuario) kv.poner("local", { c: [...D.c.values()], l: [...D.l.values()], o: [...D.o.values()], p: [...D.p.values()] }).catch(() => {}); }, 150);
 }
 const parteDe = (id) => "c" + (id.charCodeAt(id.length - 1) % 8);
 // Nombre corto y sin signos para guardar un orden en la nube (la clave completa va adentro)
 const huella = (t) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of t) { const n = ch.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); } return "o" + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
-function aplicar(canciones, listas, borrarC = [], borrarL = [], ordenes = []) {
+function aplicar(canciones, listas, borrarC = [], borrarL = [], ordenes = [], artistas = []) {
   const x = new Map(), en = (p) => x.get(p) || x.set(p, {}).get(p);
   for (const c of canciones) { D.c.set(c.id, c); en(parteDe(c.id))[c.id] = JSON.stringify(c); }
   for (const l of listas) { D.l.set(l.id, l); en("l")[l.id] = JSON.stringify(l); }
   for (const id of borrarC) { D.c.delete(id); en(parteDe(id))[id] = null; }
   for (const id of borrarL) { D.l.delete(id); en("l")[id] = null; }
   for (const o of ordenes) { D.o.set(o.k, o); en("aj")[huella(o.k)] = JSON.stringify(o); }
+  for (const a of artistas) { D.p.set(a.k, a); en("aj")["p" + huella(a.k)] = JSON.stringify(a); }
   if (D.usuario) escribir(x); else guardarLocal();
   avisar();
 }
@@ -71,6 +74,7 @@ export const guardar = (canciones) => { const m = Date.now(); aplicar([].concat(
 export const guardarLista = (listas) => { const m = Date.now(); aplicar([], [].concat(listas).map((l) => ({ ...l, m: l.m && l.quieta ? l.m : m, quieta: undefined }))); };
 export const borrarListas = (ids) => aplicar([], [], [], ids);
 export const guardarOrden = (k, v, act = 1) => aplicar([], [], [], [], [{ k, v, act }]);
+export const guardarArtista = (a) => aplicar([], [], [], [], [], [sanoArtista(a)].filter(Boolean));
 export function borrar(ids) {
   const fuera = new Set(ids), m = Date.now();
   aplicar([], [...D.l.values()].filter((l) => l.s.some((i) => fuera.has(i))).map((l) => ({ ...l, s: l.s.filter((i) => !fuera.has(i)), m })), ids);
@@ -127,7 +131,7 @@ export function sumar(candidatos, { etiquetas = [] } = {}) {
 
 /* ====================== Respaldo y mezcla ====================== */
 
-export const respaldo = () => ({ app: "fonoteca", v: 1, fecha: new Date().toISOString(), c: [...D.c.values()], l: [...D.l.values()], o: [...D.o.values()] });
+export const respaldo = () => ({ app: "fonoteca", v: 1, fecha: new Date().toISOString(), c: [...D.c.values()], l: [...D.l.values()], o: [...D.o.values()], p: [...D.p.values()] });
 export function mezclar(datos) {   // une otra biblioteca con esta, sin duplicar
   const pasa = new Map(), cs = new Map(), ls = [];
   for (const s of datos.c || []) {
@@ -146,7 +150,7 @@ export function mezclar(datos) {   // une otra biblioteca con esta, sin duplicar
     ls.push(e ? { ...((l.m || 0) > (e.m || 0) ? l : e), s: [...new Set([...e.s, ...l.s])] } : l);
   }
   const os = (datos.o || []).map(sanoOrden).filter((o) => o && !D.o.has(o.k)).map((o) => ({ ...o, v: [...new Set(o.v.map((i) => pasa.get(i) || i))] }));
-  aplicar([...cs.values()], ls, [], [], os);
+  aplicar([...cs.values()], ls, [], [], os, (datos.p || []).map(sanoArtista).filter((a) => a && !D.p.has(a.k)));
   return { canciones: cs.size, listas: ls.length };
 }
 
@@ -154,7 +158,7 @@ export async function iniciar() {
   const x = await kv.leer("local").catch(() => null);
   if (x && !D.usuario) {
     D.c = new Map(x.c.map(sana).filter(Boolean).map((c) => [c.id, c])); D.l = new Map(x.l.map(sanaLista).filter(Boolean).map((l) => [l.id, l]));
-    D.o = new Map((x.o || []).map(sanoOrden).filter(Boolean).map((o) => [o.k, o]));
+    D.o = new Map((x.o || []).map(sanoOrden).filter(Boolean).map((o) => [o.k, o])); D.p = new Map((x.p || []).map(sanoArtista).filter(Boolean).map((a) => [a.k, a]));
   }
   avisar();
   let entro = false;
@@ -187,7 +191,7 @@ export async function salir() { const x = await firebase(); await x.signOut(x.au
 function conectar(x, u) {
   try { localStorage.setItem("fonoteca_cuenta", "1"); } catch { /* sigue igual */ }
   if (dejar) dejar();
-  Object.assign(D, { usuario: { uid: u.uid, mail: u.email || "" }, nube: "conectando", c: new Map(), l: new Map(), o: new Map() });
+  Object.assign(D, { usuario: { uid: u.uid, mail: u.email || "" }, nube: "conectando", c: new Map(), l: new Map(), o: new Map(), p: new Map() });
   crudo = new Map(); hayParte = new Set(); unida = false;
   avisar();
   const falla = (e) => { console.error(e); D.nube = e.code === "permission-denied" ? "reglas" : "conectando"; avisar(); };
@@ -200,7 +204,7 @@ function conectar(x, u) {
       crudo.set(p, y);
       if (p === "aj") {
         if (y.v && y.v !== antes.v) { try { ajustar(JSON.parse(y.v), true); } catch { /* se ignora */ } }
-        for (const id in y) if (id !== "v" && y[id] !== antes[id]) { let o = null; try { o = sanoOrden(JSON.parse(y[id])); } catch { /* dato roto */ } if (o) { D.o.set(o.k, o); hubo = true; } }
+        for (const id in y) if (id !== "v" && y[id] !== antes[id]) { const art = id[0] === "p"; let o = null; try { o = (art ? sanoArtista : sanoOrden)(JSON.parse(y[id])); } catch { /* dato roto */ } if (o) { (art ? D.p : D.o).set(o.k, o); hubo = true; } }
         return;
       }
       const M = p === "l" ? D.l : D.c;
@@ -218,7 +222,7 @@ function conectar(x, u) {
 async function subirLocal() {
   const x = await kv.leer("local").catch(() => null);
   if (!hayParte.has("aj") && AJ.ayudante) ajustar({ ayudante: AJ.ayudante });
-  if (!x || !(x.c.length || x.l.length || (x.o || []).length)) return;
+  if (!x || !(x.c.length || x.l.length || (x.o || []).length || (x.p || []).length)) return;
   mezclar(x);
   await kv.borrar("local").catch(() => {});
 }
@@ -227,7 +231,7 @@ async function desconectar() {
   if (dejar) dejar();
   dejar = null;
   try { localStorage.removeItem("fonoteca_cuenta"); } catch { /* nada */ }
-  Object.assign(D, { usuario: null, nube: "no", c: new Map(), l: new Map(), o: new Map() });
+  Object.assign(D, { usuario: null, nube: "no", c: new Map(), l: new Map(), o: new Map(), p: new Map() });
   avisar();
 }
 

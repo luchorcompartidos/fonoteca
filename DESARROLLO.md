@@ -14,18 +14,19 @@
 | URL publicada | https://luchorcompartidos.github.io/fonoteca/ |
 | Tipo | Web HTML instalable (PWA), para celular y PC |
 | Estado | Prototipo |
-| Última versión (Release) | v0.0.3 — 2026-12-29 |
+| Última versión (Release) | v0.0.4 — 2026-12-29 |
 | Se conecta con | YouTube, SoundCloud, Bandcamp y Spotify (reproductores y vistas previas oficiales); Deezer, Apple Music, MusicBrainz y Wikidata (datos, sin clave); Firebase **notas-pro-2026** (mismas cuentas que ANote... y LISTAS; reglas: bloque «FONOTECA» de `firestore.rules` del repo notas, marca 1); ayudante opcional en Apps Script |
 | Dispositivos viejos (Android 5/6) | No aplica (sin APK) |
 | Guías del repo home que aplican | ESTANDAR-VERSIONES.md; de GUIA-TECNICA.md: «Entorno de Claude para probar», «Firebase: reglas publicadas solas», «Web instalable (PWA)», «Reproductores de música incrustados» (solo si la tarea toca ese tema) |
 
 ## 2. Etapa actual
-**Etapa 1 — Primera versión en uso (v0.0.3)**
+**Etapa 1 — Primera versión en uso (v0.0.4)**
 - Objetivo: juntar música de un artista aunque esté en plataformas distintas, armar listas mixtas y reproducirlas.
-- En curso: nada a medio hacer en el código. Falta la prueba del usuario de la v0.0.3 y crear el ayudante.
+- En curso: nada a medio hacer en el código. Falta la prueba del usuario de la v0.0.4 y crear el ayudante.
 
 ## 3. Pendientes (en orden: el primero es la próxima tarea)
-1. Prueba del usuario de **v0.0.3**, en el celular y en la PC. Listo cuando:
+1. Prueba del usuario de **v0.0.4** (incluye lo de la v0.0.3), en el celular y en la PC. Listo cuando:
+   - **Perfil de un artista**: foto, datos y links arriba, temas debajo; «Editar links» (cambiar, quitar, volver a buscar) y que se vea igual en el otro equipo con la misma cuenta; «Volver» desde «Buscar más» regresa al perfil.
    - **Buscar**: «Cron» aparece primero, con su último disco; al entrar, las pestañas van Spotify, YouTube, Bandcamp y SoundCloud, y el resultado de «Leer» se entiende.
    - **Editar un link** (⋮ → lápiz), desde la Biblioteca y desde una lista: el tema se actualiza.
    - **YouTube plegado**: sigue sonando con el video chico en la esquina elegida, y la «x» lo cierra.
@@ -43,7 +44,10 @@
 - **Spotify solo por link**, sin API ni reproductor incrustado: sus condiciones no permiten combinarlo con audio de otros servicios (Widget Terms IV.2.f y Developer Policy III.5, vigente desde 2027-01-07). Su vista previa (oEmbed) da título y portada, no el artista: se confirma con Deezer o se pregunta. No usar el Client ID de Subsuelo acá.
 - No se extrae audio de ninguna plataforma. **YouTube va siempre a la vista** (mínimo 200 × 200 px): son sus reglas. Por eso, plegado, el video queda flotando en una esquina en ese tamaño, con el marco arriba y nunca encima. En el celular se pliega solo mientras se eligen varios.
 - **Sin conexión** (2026-12-29): solo con archivos propios, que elige la persona (`sinconexion.js`, base `fonoteca_audio`). Bandcamp entrega archivos; YouTube, Spotify y SoundCloud no permiten copiar a otras apps. El archivo le gana al link, queda en el dispositivo y no va a la nube ni al respaldo.
-- **Artistas**: Deezer manda hasta 300 parecidos con los nombres exactos en cualquier puesto (Cron: 99 y 101), así que se piden todos y se ordenan acá; si nadie se llama igual, se suma Apple Music. Deezer ya no entiende búsquedas por campo (`artist:"…"` vuelve vacío): se busca suelto y se comparan los nombres. Con homónimos, las páginas oficiales salen solo de datos que identifican (número de Deezer o una página conocida, en Wikidata y MusicBrainz); si no alcanza, se pregunta y se recuerda (`paginas`).
+- **Artistas**: Deezer manda hasta 300 parecidos con los nombres exactos en cualquier puesto (Cron: 99 y 101), así que se piden todos y se ordenan acá; si nadie se llama igual, se suma Apple Music. Deezer ya no entiende búsquedas por campo (`artist:"…"` vuelve vacío): se busca suelto y se comparan los nombres. Con homónimos, las páginas oficiales salen solo de datos que identifican (número de Deezer o una página conocida, en Wikidata y MusicBrainz); si no alcanza, se pregunta y se recuerda (`D.p`).
+- **Encabezado del artista** (2026-12-29, pedido del usuario): el mismo en el perfil y en Buscar (`cabArtista`, `BU`, `preparar`), así pasar de uno a otro no busca de nuevo. Las barras de colores se conservan chicas (qué plataformas tienen *sus* temas); sin foto o con tocayos sin elegir, grandes.
+- **Links del artista**: lo elegido a mano (`sabido`, `D.p`: cuál es, páginas y las que quitó) le gana siempre a lo que encuentra la app, incluido un `@nombre` de YouTube. Va con la cuenta (parte `aj`, claves que empiezan con `p`) y el respaldo. Lo que encuentra la app queda en el dispositivo 14 días (`fichas`). Editar links no toca los temas guardados. Cambiar el de Deezer cambia cuál artista es.
+- **Volver** en Buscar lleva a la pantalla de la que se vino (`BU.vuelve`); al abrir directo, al perfil si tiene temas y si no a Agregar.
 - Disco, año, portada y duración: Deezer, solo si coinciden artista y título; entre varios discos, el más antiguo del propio artista (ni compilados ni simples).
 - **Orden en pantalla** (pedido del usuario): Spotify, YouTube, Bandcamp, SoundCloud (`ORDEN`). Es distinto de cuál suena primero (`ORDEN_SUENA`: lo que suena acá).
 - **Orden a mano**: cada pantalla guarda su lista de claves (`D.o`) y «Manual» se suma a las otras formas de ordenar. Recientes y los resultados de búsqueda no se ordenan a mano.
@@ -57,5 +61,5 @@
 - Mensajes al leer links: `mensaje({ t, que, hacer })` debajo del cuadro; los errores de `fuentes.js` traen las dos partes (`falla(que, hacer)`).
 - Configuración / servicios: `firebase-config.js` (app web de ANote...); `REGLAS_VER` en `guardado.js` va junto con el bloque de reglas del repo notas (se publican solas desde ahí).
 - Cómo se publica: push a `main` → GitHub Pages (Deploy from a branch, `main` / raíz). `release.yml` crea tag y Release.
-- Cómo se prueba: `python3 pruebas/prueba.py [carpeta de capturas]` (Playwright, 109 controles, con todas las plataformas simuladas). Con los servicios reales: copia temporal en `pruebas/proxima/` (commit `[skip release]`) y navegador integrado; así se probaron el 2026-12-29 Cron, los links de Spotify, YouTube plegado y los perfiles de SoundCloud y YouTube.
+- Cómo se prueba: `python3 pruebas/prueba.py [carpeta de capturas]` (Playwright, 123 controles, con todas las plataformas simuladas). Con los servicios reales: copia temporal en `pruebas/proxima/` (commit `[skip release]`) y navegador integrado; así se probaron el 2026-12-29 Cron, los links de Spotify, YouTube plegado y los perfiles de SoundCloud y YouTube.
 - Releases: según `ESTANDAR-VERSIONES.md` del repo home (`[major]` / `[minor]` / `[patch]` / `[skip release]` en el commit; cambios que no tocan la app van sin release).

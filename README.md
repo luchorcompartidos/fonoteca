@@ -9,6 +9,7 @@ La biblioteca guarda **links**. Cada canción puede tener más de un link: si un
 
 - **Agregar**: escribir un artista y elegir sus temas, pegar uno o varios links juntos, o tocar *Compartir → Fonoteca* en la app de cada plataforma (con Fonoteca instalada).
 - **Editar**: en ⋮ → lápiz se cambia el link de un tema, y el tema se actualiza con lo que dice el link nuevo.
+- **Perfil de cada artista**: foto, datos y links a sus páginas, que se pueden cambiar o quitar con *Editar links*; debajo, sus temas.
 - **Biblioteca** por Artistas, Discos, Canciones y Etiquetas, con filtro por plataforma y búsqueda.
 - **Listas** que mezclan plataformas, Favoritos, Recientes y cola.
 - **Ordenar arrastrando** con ≡ en todas las pantallas (en la PC, también desde cualquier parte de la fila).
