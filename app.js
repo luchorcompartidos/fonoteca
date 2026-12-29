@@ -120,6 +120,7 @@ function sumarFilas() {
   if (h >= ids.length) m.remove();
 }
 const botonera = (ids) => (ids.length ? `<div class="bots">${boton("todo", "play", "Reproducir", "pri")}${boton("aleatorio", "azar", "Aleatorio")}</div>` : "");
+const aListaTodo = () => boton("grupoLista", "listas", "A una lista");
 const vacio = (t, extra = "") => `<div class="vacio"><p>${t}</p>${extra}</div>`;
 
 /* ====================== Biblioteca ====================== */
@@ -180,20 +181,20 @@ function artista(n = "") {
     antes = k;
   });
   return `${volver("#/", "Biblioteca")}<div class="cabv">${estante(ids)}<div><h1>${esc(g.n || "Sin artista")}</h1><p>${temas(ids.length)}${duracion(ids) ? ", " + largo(duracion(ids)) : ""}. ${esc(platsTexto(ids))}.</p></div></div>
-    <div class="linea">${botonera(ids)}${g.n ? `<a class="btn" href="#/buscar/0/${E(g.n)}">${ic("lupa")}Buscar más</a>` : ""}</div>${canciones(todo, "artista:" + normArtista(g.n), { sinArtista: true, sinDisco: true, cortes })}`;
+    <div class="linea">${botonera(ids)}<div class="bots">${aListaTodo()}${g.n ? `<a class="btn" href="#/buscar/0/${E(g.n)}">${ic("lupa")}Buscar más</a>` : ""}</div></div>${canciones(todo, "artista:" + normArtista(g.n), { sinArtista: true, sinDisco: true, cortes })}`;
 }
 function disco(a = "", d = "") {
   const g = indices().dis.get(normArtista(a) + "|" + norm(d));
   if (!g) return volver("#/", "Biblioteca") + vacio("Ese disco ya no está.");
   const ids = g.ids.slice().sort(porDisco), c = D.c.get(ids.find((id) => D.c.get(id).img)) || D.c.get(ids[0]);
   return `${volver(`#/artista/${E(a)}`, a)}<div class="cabv"><span class="tapa gr">${tapa(c.img, c.l[0].p)}</span><div><h1>${esc(g.n)}</h1><p><a href="#/artista/${E(a)}">${esc(a)}</a>${c.y ? ", " + esc(c.y) : ""}</p><p>${temas(ids.length)}${duracion(ids) ? ", " + largo(duracion(ids)) : ""}</p></div></div>
-    <div class="linea">${botonera(ids)}</div>${canciones(ids, "disco:" + normArtista(a) + "|" + norm(d), { sinArtista: true, sinDisco: true })}`;
+    <div class="linea">${botonera(ids)}${aListaTodo()}</div>${canciones(ids, "disco:" + normArtista(a) + "|" + norm(d), { sinArtista: true, sinDisco: true })}`;
 }
 function etiqueta(n = "") {
   const g = indices().eti.get(norm(n));
   if (!g) return volver("#/", "Biblioteca") + vacio("Ningún tema tiene esa etiqueta.");
   const ids = g.ids.slice().sort((a, b) => orden(D.c.get(a).a, D.c.get(b).a) || porDisco(a, b));
-  return `${volver("#/", "Biblioteca")}<div class="cabv">${estante(ids)}<div><h1>${esc(g.n)}</h1><p>${temas(ids.length)}</p></div></div><div class="linea">${botonera(ids)}</div>${canciones(ids, "etiqueta:" + norm(n))}`;
+  return `${volver("#/", "Biblioteca")}<div class="cabv">${estante(ids)}<div><h1>${esc(g.n)}</h1><p>${temas(ids.length)}</p></div></div><div class="linea">${botonera(ids)}${aListaTodo()}</div>${canciones(ids, "etiqueta:" + norm(n))}`;
 }
 
 /* ====================== Favoritos, Recientes y Listas ====================== */
@@ -602,7 +603,7 @@ const A = {
   buscarFuera: () => { AG.items = []; agCambio(V.q); },
   tocar: (b) => { const id = idDe(b); if (V.sel) return alternarSel(id); P.tocar(V.lista.ids, +b.closest("[data-i]").dataset.i, V.lista.origen); },
   todo: () => P.tocar(V.lista.ids, 0, V.lista.origen, false), aleatorio: () => P.tocar(V.lista.ids, 0, V.lista.origen, true),
-  detalle: (b) => detalle(idDe(b)),
+  detalle: (b) => detalle(idDe(b)), grupoLista: () => elegirLista(V.lista.ids.slice()),
 
   // reproductor
   agrandar: () => { if (ANCHA.matches) return; if (V.grande) return; V.grande = true; history.pushState({ son: 1 }, ""); firmaCola = ""; pintarSon(); },
