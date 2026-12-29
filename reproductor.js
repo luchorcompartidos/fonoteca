@@ -1,10 +1,12 @@
 // Fonoteca — reproducción: una cola que pasa por los reproductores oficiales de cada plataforma.
 // YouTube y SoundCloud reciben órdenes y avisan cuándo terminan. Bandcamp necesita un toque en su propio play.
 // Spotify y los demás se abren en su sitio. No se extrae audio de ninguna plataforma.
+// Si el tema tiene un archivo propio guardado en este dispositivo (sinconexion.js), suena ese, también sin internet.
 
 import { kv } from "./bd.js";
 import { D, AJ, guardar } from "./guardado.js";
 import { PLAT, claveLink } from "./fuentes.js";
+import { tiene, usa, leerAudio } from "./sinconexion.js";
 
 // estado: vacio | listo | cargando | sonando | pausa | espera (falta el toque en Bandcamp) | afuera (se abre en su sitio)
 export const R = { cola: [], base: [], i: -1, origen: "", azar: false, rep: 0, estado: "vacio", pos: 0, dur: 0, link: null, prueba: null };
@@ -23,7 +25,9 @@ export const actual = () => cancion(R.cola[R.i]);
 /* ====================== Qué link suena ====================== */
 
 export const modoDe = (l) => (l.fuera || (l.p === "bc" && !l.id) ? "afuera" : PLAT[l.p].modo);
-export function elegir(c) {
+export const ARCHIVO = (id) => ({ p: "ar", k: "c", id, u: "" });
+export const elegir = (c) => (usa(c.id) ? ARCHIVO(c.id) : elegirLink(c));
+export function elegirLink(c) {
   const vivos = c.l.filter((l) => !l.x), ls = vivos.length ? vivos : c.l;
   const pref = c.pref && ls.find((l) => claveLink(l) === c.pref);
   if (pref) return pref;
@@ -43,6 +47,7 @@ export function tocar(ids, i = 0, origen = "", azar = null) {
   const primera = ids[i] && lista.includes(ids[i]) ? ids[i] : lista[0];
   R.cola = lista; R.base = lista.slice(); R.i = lista.indexOf(primera); R.origen = origen; R.prueba = null; fallas = 0;
   if (R.azar) mezclarResto(azar === null);
+  if (sinRed() && azar !== null && !tiene(R.cola[R.i])) R.i = Math.max(0, R.cola.findIndex(tiene));   // sin internet, «Reproducir» arranca por el primero que está guardado
   cargar();
 }
 function mezclarResto(dejarActual) {
@@ -70,6 +75,12 @@ export function quitarDeCola(i) {
 }
 export function ordenarCola(ids, id = R.cola[R.i]) { R.cola = ids; R.i = Math.max(0, ids.indexOf(id)); avisar(); }
 export function vaciar() { turno++; pararTodo(); Object.assign(R, { cola: [], i: -1, estado: "vacio", link: null, prueba: null, origen: "" }); avisar(); }
+// Cierra el reproductor. Devuelve cómo volver a abrirlo, en pausa y con la misma cola
+export function cerrar() {
+  const x = { cola: R.cola, base: R.base, i: R.i, origen: R.origen }, eraPrueba = !!R.prueba;
+  vaciar();
+  return eraPrueba ? null : () => { if (!R.cola.length) { Object.assign(R, x, { estado: "listo", pos: 0 }); avisar(); } };
+}
 
 // sola = la canción terminó (o falló); si no, la pidió el usuario
 export function siguiente(sola = false) {
@@ -79,12 +90,14 @@ export function siguiente(sola = false) {
     let j = R.i + n;
     if (j >= R.cola.length) { if (R.rep !== 1 && sola) break; j %= R.cola.length; }
     const c = cancion(R.cola[j]);
-    if (!c || (AJ.saltear && sola && modoDe(elegir(c)) !== "dentro")) continue;
+    if (!c || (AJ.saltear && sola && modoDe(elegir(c)) !== "dentro") || (sinRed() && !tiene(c.id))) continue;
     R.i = j;
     return cargar();
   }
+  if (sinRed()) decir("Sin conexión: no hay más temas guardados en la cola.");
   pararTodo(); R.estado = "listo"; R.pos = 0; avisar();
 }
+const sinRed = () => navigator.onLine === false;
 export function anterior() {
   if (R.pos > 5 && ad()) return irA(0);
   R.i = R.i > 0 ? R.i - 1 : R.rep === 1 ? R.cola.length - 1 : 0;
@@ -102,13 +115,18 @@ export function usarLink(l) { cargar(l); }   // cambiar de plataforma sobre la m
 
 let turno = 0;
 const $ = (id) => document.getElementById(id);
-const ad = () => (R.link ? { yt, sc }[modoDe(R.link) === "dentro" ? R.link.p : ""] : null);
-const pararTodo = (salvo) => [yt, sc, bc].forEach((a) => a !== salvo && a.parar());
+const ad = () => (R.link ? { yt, sc, ar }[modoDe(R.link) === "dentro" ? R.link.p : ""] : null);
+const pararTodo = (salvo) => [yt, sc, bc, ar].forEach((a) => a !== salvo && a.parar());
 
 async function cargar(forzado) {
   const c = actual(), t = ++turno;
   if (!c) return siguiente(true);
-  const l = forzado || elegir(c), modo = modoDe(l), a = modo === "dentro" ? { yt, sc }[l.p] : modo === "toque" ? bc : null;
+  const l = forzado || elegir(c), modo = modoDe(l), a = modo === "dentro" ? { yt, sc, ar }[l.p] : modo === "toque" ? bc : null;
+  if (sinRed() && l.p !== "ar") {
+    decir(`Sin conexión: «${c.t}» no está guardado en este dispositivo.`);
+    pararTodo(); Object.assign(R, { link: null, pos: 0, dur: c.dur || 0, estado: "listo" });
+    return avisar();
+  }
   pararTodo(a);
   Object.assign(R, { link: l, pos: 0, dur: c.dur || 0, estado: modo === "afuera" ? "afuera" : modo === "toque" ? "espera" : "cargando" });
   avisar(); tiempo();
@@ -119,7 +137,8 @@ async function cargar(forzado) {
 function fallo(msg, caido) {
   const c = actual(), l = R.link;
   if (!c || !l) return;
-  let otro = null;
+  if (sinRed() && l.p !== "ar") { decir("Se cortó la conexión."); pararTodo(); R.estado = "listo"; return avisar(); }
+  let otro = l.p === "ar" && c.l.length ? elegirLink(c) : null;
   if (caido && c.id !== PRUEBA) {
     const ls = c.l.map((x) => (claveLink(x) === claveLink(l) ? { ...x, x: Date.now() } : x));
     guardar({ ...c, l: ls });
@@ -210,6 +229,47 @@ const sc = {
   },
   play() { this.w && this.w.play(); }, pausa() { this.w && this.w.pause(); }, ir(s) { this.w && this.w.seekTo(s * 1000); },
   parar() { this.sirve = () => false; if (this.w) this.w.pause(); },
+};
+
+/* ---- Archivo guardado en este dispositivo ---- */
+const ar = {
+  a: null, u: "", sirve: () => false,
+  async cargar(l, c, vigente) {
+    const blob = await leerAudio(l.id).catch(() => null);
+    if (!vigente()) return;
+    if (!blob) throw new Error("El archivo guardado ya no está en este dispositivo.");
+    this.sirve = vigente;
+    const a = this.a || this.armar();
+    if (this.u) URL.revokeObjectURL(this.u);
+    a.src = this.u = URL.createObjectURL(blob);
+    this.anunciar(c);
+    try { await a.play(); } catch (e) { if (vigente() && e.name === "NotAllowedError") { pasa("pausa"); decir("El navegador frenó el inicio: tocá play."); } }
+  },
+  armar() {
+    const a = (this.a = new Audio()), va = (f) => () => { if (this.sirve()) f(); };
+    a.addEventListener("playing", va(() => pasa("sonando")));
+    a.addEventListener("pause", va(() => { if (!a.ended) pasa("pausa"); }));
+    a.addEventListener("durationchange", va(() => { if (Number.isFinite(a.duration)) { R.dur = a.duration; tiempo(); } }));
+    a.addEventListener("timeupdate", va(() => { R.pos = a.currentTime; tiempo(); }));
+    a.addEventListener("ended", va(() => termino()));
+    a.addEventListener("error", va(() => fallo("No se pudo leer el archivo guardado.")));
+    return a;
+  },
+  // Controles en la pantalla bloqueada y en los auriculares: al ser un archivo propio, sigue sonando con la pantalla apagada
+  anunciar(c) {
+    const m = navigator.mediaSession;
+    if (!m || !window.MediaMetadata) return;
+    m.metadata = new MediaMetadata({ title: c.t, artist: c.a, album: c.d, artwork: /^https:/.test(c.img) ? [{ src: c.img }] : [] });
+    const f = { play: () => (R.estado === "listo" ? cargar() : this.play()), pause: () => this.pausa(), nexttrack: () => siguiente(), previoustrack: anterior, seekto: (e) => irA(e.seekTime) };
+    for (const k in f) try { m.setActionHandler(k, f[k]); } catch { /* ese control no existe acá */ }
+  },
+  play() { this.a && this.a.play().catch(() => {}); }, pausa() { this.a && this.a.pause(); }, ir(s) { if (this.a) this.a.currentTime = s; },
+  parar() {
+    this.sirve = () => false;
+    if (!this.u) return;
+    this.a.pause(); this.a.removeAttribute("src"); this.a.load(); URL.revokeObjectURL(this.u); this.u = "";
+    if (navigator.mediaSession) { navigator.mediaSession.metadata = null; for (const k of ["play", "pause", "nexttrack", "previoustrack", "seekto"]) try { navigator.mediaSession.setActionHandler(k, null); } catch { /* idem */ } }
+  },
 };
 
 /* ---- Bandcamp (reproductor oficial para insertar) ----

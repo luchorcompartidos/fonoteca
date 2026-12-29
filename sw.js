@@ -21,6 +21,7 @@ const SHELL = [                             // lo necesario para abrir sin conex
   "fuentes.js",
   "guardado.js",
   "reproductor.js",
+  "sinconexion.js",
   "fonts/archivo.woff2",
   "icons/icono.svg",
   "firebase-config.js",

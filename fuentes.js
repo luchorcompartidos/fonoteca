@@ -9,16 +9,18 @@ const DIA = 86400000;
 
 // modo: dentro = suena en la app y avisa al terminar · toque = suena en la app, pero el play se toca en su reproductor · afuera = se abre en su sitio
 export const PLAT = {
-  yt: { n: "YouTube", modo: "dentro" },
-  sc: { n: "SoundCloud", modo: "dentro" },
-  bc: { n: "Bandcamp", modo: "toque" },
   sp: { n: "Spotify", modo: "afuera" },
+  yt: { n: "YouTube", modo: "dentro" },
+  bc: { n: "Bandcamp", modo: "toque" },
+  sc: { n: "SoundCloud", modo: "dentro" },
   dz: { n: "Deezer", modo: "afuera" },
   am: { n: "Apple Music", modo: "afuera" },
   td: { n: "Tidal", modo: "afuera" },
   ot: { n: "Otro sitio", modo: "afuera" },
+  ar: { n: "Archivo guardado", modo: "dentro" },   // no es un link: el archivo propio de este dispositivo (sinconexion.js)
 };
-export const ORDEN = Object.keys(PLAT);
+export const ORDEN = Object.keys(PLAT).filter((p) => p !== "ar");             // en qué orden se muestran
+export const ORDEN_SUENA = ["yt", "sc", "bc", "sp", "dz", "am", "td", "ot"];   // cuál suena si hay varias: primero lo que suena acá
 
 /* ====================== Textos ====================== */
 
@@ -64,7 +66,7 @@ export function partirTitulo(titulo, canal = "", artista = "") {
 
 /* ====================== Links ====================== */
 
-// Un link: { p: plataforma, k: "c" canción | "d" disco o lista | "a" artista, id, u: dirección }
+// Un link: { p: plataforma, k: "c" canción | "d" disco o lista | "a" artista | "?" otra página de esa plataforma, id, u: dirección }
 export function leerLink(crudo) {
   const s = String(crudo ?? "").trim();
   let m = s.match(/^spotify:(track|album|playlist|artist):([A-Za-z0-9]+)/);
@@ -74,14 +76,15 @@ export function leerLink(crudo) {
   const host = u.hostname.toLowerCase(), h = host.replace(/^(www|m|music)\./, ""), p = decodeURIComponent(u.pathname), q = u.searchParams;
   if (!host.includes(".")) return null;
 
-  if (h === "youtu.be") return youtube(p.slice(1, 12));
+  const otra = (pl) => ({ p: pl, k: "?", u: u.href });
+  if (h === "youtu.be") return youtube(p.slice(1, 12)) || otra("yt");
   if (h === "youtube.com" || h === "youtube-nocookie.com") {
-    if (q.get("v")) return youtube(q.get("v"));
+    if (q.get("v")) return youtube(q.get("v")) || otra("yt");
     if ((m = p.match(/^\/(?:shorts|live|embed|v)\/([\w-]{11})/))) return youtube(m[1]);
     if (q.get("list")) return { p: "yt", k: "d", id: q.get("list"), u: "https://www.youtube.com/playlist?list=" + q.get("list") };
     if ((m = p.match(/^\/channel\/(UC[\w-]{22})/))) return { p: "yt", k: "a", id: m[1], u: "https://www.youtube.com/channel/" + m[1] };
     if ((m = p.match(/^\/(@[^/]+|c\/[^/]+|user\/[^/]+)/))) return { p: "yt", k: "a", id: m[1], u: "https://www.youtube.com/" + m[1] };
-    return null;
+    return otra("yt");
   }
   if (host === "w.soundcloud.com") return leerLink(q.get("url") || "");
   if (host === "api.soundcloud.com" && (m = p.match(/^\/(tracks|playlists|users)\/(?:soundcloud:\w+:)?(\d+)/)))
@@ -89,7 +92,7 @@ export function leerLink(crudo) {
   if (host === "on.soundcloud.com" || host === "soundcloud.app.goo.gl") return { p: "sc", k: "c", u: u.origin + u.pathname, corto: true };
   if (h === "soundcloud.com") {
     const x = p.split("/").filter(Boolean);
-    if (!x.length || /^(discover|search|you|upload|charts|pages|terms-of-use|stream)$/.test(x[0])) return null;
+    if (!x.length || /^(discover|search|you|upload|charts|pages|terms-of-use|stream)$/.test(x[0])) return otra("sc");
     if (x.length === 1 || (x.length === 2 && /^(tracks|albums|sets|popular-tracks|reposts|likes|followers|following)$/.test(x[1])))
       return { p: "sc", k: "a", u: "https://soundcloud.com/" + x[0] };
     return { p: "sc", k: x[1] === "sets" ? "d" : "c", u: "https://soundcloud.com/" + x.slice(0, 4).join("/") };
@@ -97,13 +100,15 @@ export function leerLink(crudo) {
   if (host === "bandcamp.com" && p.startsWith("/EmbeddedPlayer")) {
     const al = (p.match(/album=(\d+)/) || [])[1], tr = (p.match(/track=(\d+)/) || [])[1];
     const e = tr ? "track=" + tr : "album=" + al;
-    return tr || al ? { p: "bc", k: tr ? "c" : "d", id: +(tr || al), u: `https://bandcamp.com/EmbeddedPlayer/${e}/size=large/` } : null;
+    return tr || al ? { p: "bc", k: tr ? "c" : "d", id: +(tr || al), u: `https://bandcamp.com/EmbeddedPlayer/${e}/size=large/` } : otra("bc");
   }
+  if (h === "bandcamp.com") return otra("bc");
   if (host.endsWith(".bandcamp.com") && !/^(daily|get)\./.test(host)) {
     if ((m = p.match(/^\/(track|album)\/([^/]+)/))) return { p: "bc", k: m[1] === "track" ? "c" : "d", u: `https://${host}/${m[1]}/${m[2]}` };
     return { p: "bc", k: "a", u: `https://${host}/` };
   }
   if (host === "open.spotify.com" && (m = p.match(/^\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album|playlist|artist)\/([A-Za-z0-9]+)/))) return spotify(m[1], m[2]);
+  if (host === "open.spotify.com") return otra("sp");
   if (host === "spotify.link" || host === "spotify.app.link") return { p: "sp", k: "c", u: u.origin + u.pathname, corto: true };
   if (h === "deezer.com" && (m = p.match(/\/(track|album|playlist|artist)\/(\d+)/)))
     return { p: "dz", k: { track: "c", album: "d", playlist: "d", artist: "a" }[m[1]], id: +m[2], u: `https://www.deezer.com/${m[1]}/${m[2]}` };
@@ -141,9 +146,16 @@ export function extraerLinks(texto) {
   for (const m of t.matchAll(re)) sumar(leerLink(m[0].replace(/[),.;!?]+$/, "")));
   return out;
 }
+export const pareceLink = (t) => /(^|\s)(https?:|www\.)|\.(com|be|link)\//i.test(String(t ?? ""));
 
 /* ====================== Pedidos y caché ====================== */
 
+// Un error que se entiende: qué pasó (message) y qué se puede hacer (hacer)
+export const falla = (que, hacer = "") => Object.assign(new Error(que), { hacer });
+const sinRed = () => navigator.onLine === false;
+const SIN_RED = ["No hay conexión a internet.", "Cuando vuelva, probá de nuevo."];
+
+// ttl 0 = pedirlo de nuevo sí o sí
 export async function cacheado(k, ttl, hacer) {
   const g = await kv.leer(k, "cache").catch(() => null);
   if (g && Date.now() - g.f < ttl) return g.v;
@@ -151,7 +163,7 @@ export async function cacheado(k, ttl, hacer) {
     const v = await hacer();
     kv.poner(k, { v, f: Date.now() }, "cache").catch(() => {});
     return v;
-  } catch (e) { if (g) return g.v; throw e; }
+  } catch (e) { if (g && ttl) return g.v; throw e; }
 }
 
 async function json(url, ms = 12000) {
@@ -186,6 +198,7 @@ function musicbrainz(ruta) {
         let r = null;
         try { r = await fetch("https://musicbrainz.org/ws/2/" + ruta, { signal: AbortSignal.timeout(12000) }); } catch { /* se reintenta */ }
         if (r && r.ok) { pausaMB = Math.max(1100, pausaMB * 0.7); return r.json(); }
+        if (r && r.status === 404) return {};   // no lo tiene
         if (r && r.status !== 503 && r.status !== 429) throw new Error("MusicBrainz respondió " + r.status);
         pausaMB = Math.min(6000, pausaMB * 1.6);
       }
@@ -202,10 +215,10 @@ let urlAyudante = "";
 export const ponerAyudante = (u) => { urlAyudante = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(String(u || "").trim()) ? u.trim() : ""; return !!urlAyudante; };
 export const hayAyudante = () => !!urlAyudante;
 export async function ayudante(a, params = {}) {
-  if (!urlAyudante) throw new Error("Falta configurar el ayudante (Ajustes).");
+  if (!urlAyudante) throw falla("Falta configurar el ayudante.", "Se crea una sola vez: está explicado en Ajustes.");
   const qs = Object.entries({ a, ...params }).filter(([, v]) => v).map(([k, v]) => k + "=" + E(v)).join("&");
   let d;
-  try { d = await json(urlAyudante + "?" + qs, 30000); } catch { throw new Error("El ayudante no respondió. Revisalo en Ajustes."); }
+  try { d = await json(urlAyudante + "?" + qs, 30000); } catch { throw sinRed() ? falla(...SIN_RED) : falla("El ayudante no respondió.", "Probá de nuevo; si sigue igual, revisá su dirección en Ajustes."); }
   if (!d.ok) throw new Error(d.error || "El ayudante no pudo hacer la consulta.");
   return d;
 }
@@ -213,44 +226,71 @@ export async function ayudante(a, params = {}) {
 /* ====================== Datos de un link ====================== */
 
 const tapaYT = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+const tapaSC = (u) => (/placeholder/.test(u || "") ? "" : (u || "").replace("t500x500", "t300x300"));
+const fotoDz = (u) => (/\/artist\/\//.test(u || "") ? "" : u || "");   // sin foto propia, Deezer manda una silueta genérica
 const delCamino = (u) => { try { return decodeURIComponent(new URL(u).pathname.split("/").filter(Boolean).pop() || "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase()); } catch { return ""; } };
 
-// Devuelve { t, a, d, y, n, img, dur, l } y completa el link. Lanza error solo si el link no sirve.
-export async function datosDeLink(l, artista = "") {
-  const r = { t: l.t || "", a: l.a || artista, d: "", y: "", n: 0, img: "", dur: 0, l };
+const NO_ES = (l) => falla(`Ese link de ${PLAT[l.p].n} no es de un tema, un disco ni un artista.`, "Abrí el tema y copiá su link desde Compartir.");
+const revisar = (p) => `Puede ser privado o estar borrado: abrilo en ${PLAT[p].n} para comprobarlo, o pegá otro link.`;
+
+// Devuelve { t, a, d, y, n, img, dur, l } y completa el link. Lanza error solo si el link no sirve; «aviso» es algo para revisar.
+// fresco = volver a pedirlo aunque esté guardado
+export async function datosDeLink(l, artista = "", fresco = false) {
+  const r = { t: l.t || "", a: l.a || artista, d: "", y: "", n: 0, img: "", dur: 0, l }, dias = (n) => (fresco ? 0 : n * DIA);
+  if (l.k === "?") throw NO_ES(l);
   if (l.corto) {
-    if (hayAyudante()) { const x = leerLink((await ayudante("corto", { u: l.u })).u); if (x) return datosDeLink(x, artista); }
+    if (hayAyudante()) { const x = leerLink((await ayudante("corto", { u: l.u })).u); if (x) return datosDeLink(x, artista, fresco); }
     else if (l.p !== "sc") { r.aviso = `Es un link corto de ${PLAT[l.p].n}: completá el nombre a mano, o pegá el link largo.`; return r; }
+  }
+  if (l.p === "yt" && l.k === "a") {   // YouTube no informa el nombre de un canal, salvo por el ayudante
+    if (hayAyudante()) r.a = (await cacheado("ytc:" + l.id, dias(30), () => ayudante("ytl", { c: l.id })).catch(() => ({}))).canal || "";
+    r.a = r.a || (/^@/.test(l.id) ? l.id.slice(1) : /^UC/.test(l.id) ? "" : l.id.split("/")[1]) || "";
+    r.t = r.a;
+    return r;
   }
   if (l.p === "yt") {
     let d;
-    try { d = await cacheado("oe:" + l.u, 30 * DIA, () => json("https://www.youtube.com/oembed?format=json&url=" + E(l.u))); }
+    try { d = await cacheado("oe:" + l.u, dias(30), () => json("https://www.youtube.com/oembed?format=json&url=" + E(l.u))); }
     catch (e) {
-      if (e.st === 401 || e.st === 403) { l.fuera = 1; r.aviso = "YouTube no deja reproducir este video en otras páginas: se va a abrir en YouTube."; r.img = l.k === "c" ? tapaYT(l.id) : ""; return r; }
-      if (e.st === 404 || e.st === 400) throw new Error("Ese video de YouTube no existe o es privado.");
-      r.aviso = "YouTube no respondió: completá el nombre a mano."; return r;
+      if (e.st === 401 || e.st === 403) { l.fuera = 1; r.aviso = "YouTube no deja reproducir este video en otras páginas: se va a abrir en YouTube. Completá el nombre."; r.img = l.k === "c" ? tapaYT(l.id) : ""; return r; }
+      if (e.st) throw falla(`YouTube no encontró ${l.k === "c" ? "ese video" : "esa lista"}.`, revisar("yt"));
+      if (sinRed()) throw falla(...SIN_RED);
+      r.aviso = "YouTube no respondió: completá el nombre a mano, o probá de nuevo en un rato."; return r;
     }
     if (l.k === "c") { Object.assign(r, partirTitulo(d.title, d.author_name, artista)); r.img = tapaYT(l.id); }
     else { r.t = limpiarTitulo(d.title); r.a = artista || canalLimpio(d.author_name || ""); r.img = d.thumbnail_url || ""; }
   } else if (l.p === "sc") {
     let d;
-    try { d = await cacheado("oe:" + l.u, 30 * DIA, () => json("https://soundcloud.com/oembed?format=json&url=" + E(l.u))); }
-    catch (e) { if (e.st === 404 || e.st === 403) throw new Error("Ese audio de SoundCloud no existe, es privado o no se puede compartir."); r.t = r.t || delCamino(l.u); r.aviso = "SoundCloud no respondió: revisá el nombre."; return r; }
+    try { d = await cacheado("oe:" + l.u, dias(30), () => json("https://soundcloud.com/oembed?format=json&url=" + E(l.u))); }
+    catch (e) {
+      if (e.st === 404 || e.st === 403) throw falla(`SoundCloud no encontró ${l.k === "a" ? "ese perfil" : "ese audio"}, o su autor no deja compartirlo.`, revisar("sc"));
+      if (sinRed()) throw falla(...SIN_RED);
+      r.t = r.t || delCamino(l.u); r.aviso = "SoundCloud no respondió: revisá el nombre."; return r;
+    }
+    if (l.k === "a") { r.a = r.t = d.author_name || d.title || ""; r.img = tapaSC(d.thumbnail_url); return r; }
     const x = leerLink(decodeURIComponent((String(d.html).match(/[?&]url=([^&"]+)/) || [])[1] || ""));
     if (x && x.p === "sc") { l.id = x.id; l.k = x.k; }
     delete l.corto;
     const autor = d.author_name || "", tit = String(d.title || "").replace(new RegExp("\\s+by\\s+" + autor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i"), "");
     Object.assign(r, partirTitulo(tit, autor, artista));
-    r.img = /placeholder|fb_placeholder/.test(d.thumbnail_url || "") ? "" : (d.thumbnail_url || "").replace("t500x500", "t300x300");
+    r.img = tapaSC(d.thumbnail_url);
   } else if (l.p === "sp") {
+    const vista = (u) => json("https://open.spotify.com/oembed?url=" + E(u));
     try {
-      const d = await cacheado("oe:" + l.u, 30 * DIA, () => json("https://open.spotify.com/oembed?url=" + E(l.u)));
-      r.t = limpiarTitulo(d.title); r.img = d.thumbnail_url || "";
-    } catch (e) { if (e.st === 404 || e.st === 400) throw new Error("Ese link de Spotify no existe."); r.aviso = "Spotify no respondió: completá el nombre a mano."; }
+      const d = await cacheado("oe:" + l.u, dias(30), () => vista(l.u));
+      r.t = l.k === "a" ? d.title : limpiarTitulo(d.title); r.img = d.thumbnail_url || "";
+      if (l.k === "a") r.a = r.t;
+    } catch (e) {
+      if (sinRed()) throw falla(...SIN_RED);
+      // Un link que no existe falla igual que un corte: se prueba con uno que siempre está para distinguirlos
+      if (e.st || await vista("https://open.spotify.com/artist/4gzpq5DPGxSnKTe4SA8HAU").then(() => true, () => false))
+        throw falla(`Spotify no encontró ${l.k === "a" ? "ese artista" : l.k === "d" ? "ese disco o lista" : "ese tema"}.`, "Volvé a copiar el link desde Compartir y Copiar enlace: puede haber quedado cortado.");
+      r.aviso = "Spotify no respondió: completá el nombre a mano, o probá de nuevo en un rato.";
+    }
   } else if (l.p === "bc") {
     const pag = /\.bandcamp\.com\//.test(l.u);
     if (hayAyudante() && pag) {
-      const x = await cacheado("bc:" + l.u, 7 * DIA, () => ayudante("bc", { u: l.u }));
+      const x = await cacheado("bc:" + l.u, dias(7), () => ayudante("bc", { u: l.u }));
       if (x.tipo === "a") return { ...r, a: x.a, t: x.a };
       l.k = x.tipo; l.id = x.id; l.u = x.u;
       const t1 = x.temas[0] || {};
@@ -259,27 +299,31 @@ export async function datosDeLink(l, artista = "") {
     } else {
       if (pag) { r.t = r.t || delCamino(l.u); r.a = r.a || delCamino("https://x/" + new URL(l.u).hostname.split(".")[0]); }
       else if (!r.t) r.aviso = "Bandcamp no informa el nombre: completalo.";
-      if (!l.id) r.aviso = "Sin el ayudante, este tema se abre en Bandcamp. Para que suene acá, pegá el código de «Share / Embed».";
+      if (l.k === "a") { r.t = r.a; return r; }
+      if (!l.id) r.aviso = "El nombre sale del link: revisalo. Sin el ayudante, este tema se abre en Bandcamp; para que suene acá, pegá el código de «Share / Embed».";
     }
   } else if (l.p === "dz" && l.id) {
-    const d = await deezer((l.k === "c" ? "track/" : "album/") + l.id).catch(() => null);
-    if (d) Object.assign(r, { t: d.title, a: artista || (d.artist || {}).name || "", d: l.k === "c" ? (d.album || {}).title || "" : d.title, y: String(d.release_date || "").slice(0, 4),
+    const d = await deezer({ c: "track/", d: "album/", a: "artist/" }[l.k] + l.id).catch(() => null);
+    if (d && l.k === "a") Object.assign(r, { t: d.name, a: d.name, img: fotoDz(d.picture_medium) });
+    else if (d) Object.assign(r, { t: d.title, a: artista || (d.artist || {}).name || "", d: l.k === "c" ? (d.album || {}).title || "" : d.title, y: String(d.release_date || "").slice(0, 4),
       n: l.k === "c" ? d.track_position || 0 : 0, img: (l.k === "c" ? (d.album || {}).cover_medium : d.cover_medium) || "", dur: d.duration || 0 });
   } else if (l.p === "am" && /^\d+$/.test(l.id)) {
     const d = await json(`https://itunes.apple.com/lookup?id=${l.id}&country=${(l.u.match(/apple\.com\/(\w\w)\//) || [])[1] || "us"}`).catch(() => null), x = d && (d.results || [])[0];
-    if (x) Object.assign(r, { t: x.trackName || x.collectionName, a: artista || x.artistName, d: x.collectionName || "", y: String(x.releaseDate || "").slice(0, 4),
+    if (x) Object.assign(r, { t: x.trackName || x.collectionName || x.artistName, a: artista || x.artistName, d: x.collectionName || "", y: String(x.releaseDate || "").slice(0, 4),
       n: x.trackNumber || 0, img: (x.artworkUrl100 || "").replace("100x100", "300x300"), dur: Math.round((x.trackTimeMillis || 0) / 1000) });
   }
   if (!r.t) { r.t = l.p === "bc" ? "" : delCamino(l.u) || PLAT[l.p].n; r.aviso = r.aviso || "Revisá el nombre: ese sitio no lo informa."; }
   return r;
 }
 
+// Deezer ya no entiende las búsquedas por campo (artist:"…" track:"…" vuelve vacío): se busca suelto y se comparan los nombres acá
+const suelto = (x) => String(x).replace(/["\\]/g, " ").replace(/\s+/g, " ").trim();
+
 // Disco, año, número, portada y duración según el catálogo de Deezer, solo si coinciden artista y título.
 // Entre varios discos elige el más antiguo del propio artista: ni compilados ni, si se puede, simples.
 export async function completar({ a, t }) {
   if (!a || !t) return null;
-  const limpio = (x) => String(x).replace(/["\\]/g, " ").trim(), na = normArtista(a), nt = norm(t);
-  const d = await deezer(`search?limit=15&q=${E(`artist:"${limpio(a)}" track:"${limpio(t)}"`)}`, 30);
+  const na = normArtista(a), nt = norm(t), d = await deezer("search?limit=50&q=" + E(suelto(`${a} ${t}`)), 30);
   const bien = (d.data || []).filter((x) => normArtista(x.artist.name) === na && (norm(x.title) === nt || norm(x.title_short) === nt));
   if (!bien.length) return null;
   const tipos = ["album", "ep", "single"], de = [...new Map(bien.map((x) => [x.album.id, x])).values()].slice(0, 4);
@@ -294,57 +338,84 @@ export async function completar({ a, t }) {
 
 // La vista previa de Spotify no dice de quién es: se proponen artistas que tienen un tema (o disco) con ese título
 export async function quienSera(t, k) {
-  const q = String(t).replace(/["\\]/g, " ").trim(), nt = norm(t), n = new Map();
-  const d = await deezer(k === "d" ? "search/album?limit=15&q=" + E(q) : "search?limit=25&q=" + E(`track:"${q}"`), 30);
+  const nt = norm(t), n = new Map(), d = await deezer((k === "d" ? "search/album" : "search") + "?limit=100&q=" + E(suelto(t)), 30);
   (d.data || []).forEach((x) => { if (x.artist && [x.title, x.title_short].some((y) => y && norm(y) === nt)) n.set(normArtista(x.artist.name), x.artist.name); });
-  return [...n.values()].slice(0, 4);
+  return [...n.values()];
 }
 
 /* ====================== Artistas ====================== */
 
+// Deezer manda hasta 300 parecidos y deja los nombres exactos en cualquier lugar (Cron: el 99 y el 101): se piden todos y se ordenan acá.
+// nivel: 0 se llama igual · 1 lo tiene como palabra · 2 empieza igual · 3 parecido
 export async function sugerirArtistas(texto) {
-  const d = await deezer("search/artist?limit=8&q=" + E(texto.trim()), 3);
-  return (d.data || []).map((x) => ({ dz: x.id, n: x.name, img: x.picture_medium || "", discos: x.nb_album, fans: x.nb_fan }));
+  const q = suelto(texto), n = normArtista(q), u = "search/artist?limit=100&q=" + E(q);
+  const r = await Promise.allSettled([0, 100, 200].map((i) => deezer(u + (i ? "&index=" + i : ""), 3)));
+  if (r[0].status === "rejected") throw sinRed() ? falla(...SIN_RED) : falla("El catálogo de artistas no respondió.", "Probá de nuevo en un rato.");
+  const vistos = new Set(), l = [];
+  r.forEach((x) => ((x.value || {}).data || []).forEach((y) => { if (!vistos.has(y.id)) { vistos.add(y.id); l.push(y); } }));
+  const nivel = (x) => { const y = normArtista(x); return y === n ? 0 : ` ${y} `.includes(` ${n} `) ? 1 : y.startsWith(n) ? 2 : 3; };
+  return l.map((x, i) => ({ dz: x.id, n: x.name, img: fotoDz(x.picture_medium), discos: x.nb_album || 0, fans: x.nb_fan || 0, nivel: nivel(x.name), i }))
+    .sort((a, b) => a.nivel - b.nivel || (a.nivel ? a.i - b.i : b.discos - a.discos || b.fans - a.fans));
 }
-export async function artistaDeezer(nombre) {
-  const n = normArtista(nombre), l = await sugerirArtistas(nombre).catch(() => []);
-  return l.find((x) => normArtista(x.n) === n) || null;
+export const tocayos = async (nombre) => (await sugerirArtistas(nombre).catch(() => [])).filter((x) => x.nivel === 0);
+// Para distinguir a los que se llaman igual
+export const ultimoDisco = (dz) => deezer(`artist/${+dz}/albums?limit=1`).then((d) => { const x = (d.data || [])[0]; return x ? { t: x.title, y: String(x.release_date || "").slice(0, 4) } : null; });
+
+// Segundo catálogo, para cuando Deezer no tiene a nadie con ese nombre: el de Apple Music
+export async function artistasDeApple(texto) {
+  const n = normArtista(texto);
+  const d = await cacheado("itb:" + norm(texto), 7 * DIA, () => json("https://itunes.apple.com/search?entity=musicArtist&attribute=artistTerm&limit=50&country=ar&term=" + E(suelto(texto))));
+  return (d.results || []).filter((x) => x.artistId && ` ${normArtista(x.artistName)} `.includes(` ${n} `))
+    .map((x) => ({ am: x.artistId, n: x.artistName, gen: x.primaryGenreName || "", nivel: normArtista(x.artistName) === n ? 0 : 1 })).sort((a, b) => a.nivel - b.nivel);
 }
 
 const RELACION = { P1902: ["sp", (v) => "https://open.spotify.com/artist/" + v], P3283: ["bc", (v) => `https://${v}.bandcamp.com/`],
   P2397: ["yt", (v) => "https://www.youtube.com/channel/" + v], P3040: ["sc", (v) => "https://soundcloud.com/" + v], P2850: ["am", (v) => `https://music.apple.com/us/artist/x/${v}`] };
 
-// Páginas oficiales del artista: primero Wikidata (por su número de Deezer, sin confundir homónimos) y después MusicBrainz.
+// Páginas oficiales del artista. Primero, lo que lo identifica sin dudas: su número de Deezer o una página que ya se conoce, en Wikidata y MusicBrainz.
+// Por el nombre se decide solo si nadie más se llama igual («unico»); si no, quedan los candidatos y «dudoso», para que elija la persona.
 // Llama a «novedad» cada vez que encuentra algo, para mostrarlo sin esperar a todas.
-export async function ubicarArtista({ dz, nombre, mbid }, novedad) {
-  const info = { links: [], pais: "", mbid: mbid || "", mb: null, candidatos: [], buscando: true, error: "" };
+export async function ubicarArtista({ dz, nombre, mbid, links = [], unico }, novedad) {
+  const info = { links: links.slice(), mbid: mbid || "", mb: null, candidatos: [], buscando: true, dudoso: false };
   const sumar = (u) => { const l = leerLink(u); if (l && l.k === "a" && l.p !== "ot" && !info.links.some((x) => mismoLink(x, l))) info.links.push(l); };
-  if (dz) {
-    sumar("https://www.deezer.com/artist/" + dz);
-    if (!mbid) try {
-      const s = `SELECT ?p ?v ?m WHERE { ?i wdt:P2722 "${+dz}". OPTIONAL { ?i wdt:P434 ?m } OPTIONAL { VALUES ?p { ${Object.keys(RELACION).map((k) => "wdt:" + k).join(" ")} } ?i ?p ?v } } LIMIT 30`;
-      const d = await cacheado("wd:" + dz, 14 * DIA, () => json("https://query.wikidata.org/sparql?format=json&query=" + E(s)));
-      for (const b of d.results.bindings) {
-        if (b.m) info.mbid = b.m.value;
-        const r = b.p && RELACION[b.p.value.split("/").pop()];
-        if (r) sumar(r[1](b.v.value));
-      }
-    } catch { /* sigue MusicBrainz */ }
-  }
+  if (dz) sumar("https://www.deezer.com/artist/" + dz);
+  const de = (p) => info.links.find((l) => l.p === p && l.id && (p !== "yt" || /^UC/.test(l.id)));
+  const ids = [["P2722", dz], ["P1902", (de("sp") || {}).id], ["P2397", (de("yt") || {}).id]].filter(([, v]) => v);
+  if (!mbid && ids.length) try {
+    const cual = ids.map(([p, v]) => `{ ?i wdt:${p} "${String(v).replace(/[^\w-]/g, "")}" }`).join(" UNION ");
+    const q = `SELECT ?p ?v ?m WHERE { ${cual} OPTIONAL { ?i wdt:P434 ?m } OPTIONAL { VALUES ?p { ${Object.keys(RELACION).map((k) => "wdt:" + k).join(" ")} } ?i ?p ?v } } LIMIT 40`;
+    const d = await cacheado("wd:" + ids.map((x) => x[1]).join(), 14 * DIA, () => json("https://query.wikidata.org/sparql?format=json&query=" + E(q)));
+    for (const b of d.results.bindings) {
+      if (b.m) info.mbid = b.m.value;
+      const r = b.p && RELACION[b.p.value.split("/").pop()];
+      if (r) sumar(r[1](b.v.value));
+    }
+  } catch { /* sigue MusicBrainz */ }
   novedad(info);
   try {
+    let porNombre = false;
     if (!info.mbid) {
-      const d = await musicbrainz("artist?fmt=json&limit=10&query=" + E(`artist:"${nombre.replace(/["\\]/g, " ")}"`)), n = normArtista(nombre);
+      const pags = info.links.filter((l) => /^(sp|yt|bc|sc|dz)$/.test(l.p));
+      const x = pags.length ? await musicbrainz("url?fmt=json&inc=artist-rels&" + pags.map((l) => "resource=" + E(l.u)).join("&")) : {};
+      info.mbid = (((x.urls || [x]).flatMap((y) => y.relations || []).find((y) => y.artist) || {}).artist || {}).id || "";
+    }
+    if (!info.mbid) {
+      const d = await musicbrainz("artist?fmt=json&limit=25&query=" + E(`artist:"${nombre.replace(/["\\]/g, " ")}"`)), n = normArtista(nombre);
       info.candidatos = (d.artists || []).filter((x) => normArtista(x.name) === n || (x.aliases || []).some((y) => normArtista(y.name) === n))
         .map((x) => ({ mbid: x.id, n: x.name, pais: (x.area || {}).name || x.country || "", nota: x.disambiguation || "" }));
-      if (info.candidatos[0]) info.mbid = info.candidatos[0].mbid;
+      if (unico && info.candidatos.length === 1) { info.mbid = info.candidatos[0].mbid; porNombre = true; }
+      else info.dudoso = info.candidatos.length > 0;
     }
     if (info.mbid) {
-      const d = await musicbrainz(`artist/${info.mbid}?fmt=json&inc=url-rels`);
-      info.mb = { n: d.name, pais: (d.area || {}).name || d.country || "", nota: d.disambiguation || "", desde: ((d["life-span"] || {}).begin || "").slice(0, 4) };
-      (d.relations || []).filter((x) => x.url && !x.ended).forEach((x) => sumar(x.url.resource));
+      const d = await musicbrainz(`artist/${info.mbid}?fmt=json&inc=url-rels`), urls = (d.relations || []).filter((x) => x.url && !x.ended).map((x) => x.url.resource);
+      const nums = urls.map(leerLink).filter((l) => l && l.p === "dz" && l.k === "a").map((l) => +l.id);
+      if (porNombre && dz && nums.length && !nums.includes(+dz)) { info.mbid = ""; info.dudoso = true; }   // se llama igual, pero figura con otro número de Deezer
+      else {
+        info.mb = { n: d.name, pais: (d.area || {}).name || d.country || "", nota: d.disambiguation || "", desde: ((d["life-span"] || {}).begin || "").slice(0, 4) };
+        urls.forEach(sumar);
+      }
     }
-  } catch (e) { info.error = e.message; }
+  } catch { /* quedan las que ya se encontraron */ }
   info.buscando = false;
   novedad(info);
   return info;
@@ -389,4 +460,9 @@ export const buscarAfuera = {
   sc: (q) => "https://soundcloud.com/search?q=" + E(q),
   bc: (q) => "https://bandcamp.com/search?q=" + E(q),
   sp: (q) => "https://open.spotify.com/search/" + E(q),
+};
+export const buscarArtistaAfuera = {   // solo artistas, donde se puede
+  ...buscarAfuera,
+  sc: (q) => "https://soundcloud.com/search/people?q=" + E(q),
+  bc: (q) => `https://bandcamp.com/search?q=${E(q)}&item_type=b`,
 };

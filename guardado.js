@@ -3,25 +3,28 @@
 // Canción { id, t título, a artista, d disco, y año, n número, img, dur segundos, k "c" canción | "d" disco completo,
 //           l [links], pref link preferido, g [etiquetas], f favorita (cuándo, 0 = no), c creada, m modificada }
 // Lista   { id, n nombre, s [ids de canciones], f favorita, o orden manual, c, m }
+// Orden   { k qué se ordenó, v [claves o ids, en el orden que eligió la persona], act 1 = se usa | 0 = guardado, pero se eligió otro }
+//           k: art, dis, eti, can (las pestañas de la Biblioteca) · a:artista, d:disco, e:etiqueta (los temas de adentro)
 //
 // En la nube: fonoteca_app/{uid}/partes/{c0…c7 | l | aj}. Cada canción es un texto JSON dentro del mapa «x» de su parte:
-// pocas lecturas al abrir, y dos dispositivos que cambian canciones distintas no se pisan.
+// pocas lecturas al abrir, y dos dispositivos que cambian canciones distintas no se pisan. En «aj» van los ajustes («v») y un texto por orden.
 
 /* ====================== Estado ====================== */
 
 import { kv } from "./bd.js";
-import { clave, claveLink, mismoLink, ORDEN, PLAT } from "./fuentes.js";
+import { clave, claveLink, mismoLink, ORDEN_SUENA, PLAT } from "./fuentes.js";
 
-export const D = { c: new Map(), l: new Map(), v: 0, usuario: null, nube: "no" };   // nube: no | conectando | bien | reglas | sinred
+export const D = { c: new Map(), l: new Map(), o: new Map(), v: 0, usuario: null, nube: "no" };   // nube: no | conectando | bien | reglas | sinred
 const oyentes = new Set();
 export const alCambiar = (f) => oyentes.add(f);
-const avisar = () => { D.v++; oyentes.forEach((f) => f()); };
+export const avisar = () => { D.v++; oyentes.forEach((f) => f()); };
 
-const AJ_INICIAL = { ayudante: "", orden: ORDEN.slice(), saltear: false, tema: "auto", ordenListas: "nombre", ordenCanciones: "titulo" };
+const AJ_INICIAL = { ayudante: "", orden: ORDEN_SUENA.slice(), saltear: false, tema: "auto", ordenListas: "nombre", ordenCanciones: "titulo", ordenArtistas: "nombre", ordenDiscos: "nombre", ordenEtiquetas: "nombre",
+  plegado: false, esquina: "bd" };   // reproductor plegado, y en qué esquina queda el video
 const AJ_NUBE = ["ayudante", "orden", "saltear"];   // el resto es de cada dispositivo
 export const AJ = { ...AJ_INICIAL };
 try { Object.assign(AJ, JSON.parse(localStorage.getItem("fonoteca_aj") || "{}")); } catch { /* valores iniciales */ }
-AJ.orden = [...AJ.orden.filter((p) => ORDEN.includes(p)), ...ORDEN.filter((p) => !AJ.orden.includes(p))];
+AJ.orden = [...AJ.orden.filter((p) => ORDEN_SUENA.includes(p)), ...ORDEN_SUENA.filter((p) => !AJ.orden.includes(p))];
 export function ajustar(cambios, deLaNube = false) {
   Object.assign(AJ, cambios);
   try { localStorage.setItem("fonoteca_aj", JSON.stringify(AJ)); } catch { /* sin lugar */ }
@@ -41,28 +44,33 @@ function sana(c) {
   return x.l.length ? x : null;
 }
 const sanaLista = (l) => (l && idBien(l.id) && Array.isArray(l.s) ? { ...l, n: String(l.n || "Lista"), s: l.s.filter(idBien) } : null);
+const sanoOrden = (o) => (o && typeof o.k === "string" && Array.isArray(o.v) ? { k: o.k, v: o.v.map(String), act: o.act ? 1 : 0 } : null);
 
 /* ====================== Cambios ====================== */
 
 let tLocal = 0;
 function guardarLocal() {
   clearTimeout(tLocal);
-  tLocal = setTimeout(() => { if (!D.usuario) kv.poner("local", { c: [...D.c.values()], l: [...D.l.values()] }).catch(() => {}); }, 150);
+  tLocal = setTimeout(() => { if (!D.usuario) kv.poner("local", { c: [...D.c.values()], l: [...D.l.values()], o: [...D.o.values()] }).catch(() => {}); }, 150);
 }
 const parteDe = (id) => "c" + (id.charCodeAt(id.length - 1) % 8);
+// Nombre corto y sin signos para guardar un orden en la nube (la clave completa va adentro)
+const huella = (t) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of t) { const n = ch.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); } return "o" + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
-function aplicar(canciones, listas, borrarC = [], borrarL = []) {
+function aplicar(canciones, listas, borrarC = [], borrarL = [], ordenes = []) {
   const x = new Map(), en = (p) => x.get(p) || x.set(p, {}).get(p);
   for (const c of canciones) { D.c.set(c.id, c); en(parteDe(c.id))[c.id] = JSON.stringify(c); }
   for (const l of listas) { D.l.set(l.id, l); en("l")[l.id] = JSON.stringify(l); }
   for (const id of borrarC) { D.c.delete(id); en(parteDe(id))[id] = null; }
   for (const id of borrarL) { D.l.delete(id); en("l")[id] = null; }
+  for (const o of ordenes) { D.o.set(o.k, o); en("aj")[huella(o.k)] = JSON.stringify(o); }
   if (D.usuario) escribir(x); else guardarLocal();
   avisar();
 }
 export const guardar = (canciones) => { const m = Date.now(); aplicar([].concat(canciones).map((c) => ({ ...c, m })), []); };
 export const guardarLista = (listas) => { const m = Date.now(); aplicar([], [].concat(listas).map((l) => ({ ...l, m: l.m && l.quieta ? l.m : m, quieta: undefined }))); };
-export const borrarLista = (id) => aplicar([], [], [], [id]);
+export const borrarListas = (ids) => aplicar([], [], [], ids);
+export const guardarOrden = (k, v, act = 1) => aplicar([], [], [], [], [{ k, v, act }]);
 export function borrar(ids) {
   const fuera = new Set(ids), m = Date.now();
   aplicar([], [...D.l.values()].filter((l) => l.s.some((i) => fuera.has(i))).map((l) => ({ ...l, s: l.s.filter((i) => !fuera.has(i)), m })), ids);
@@ -119,7 +127,7 @@ export function sumar(candidatos, { etiquetas = [] } = {}) {
 
 /* ====================== Respaldo y mezcla ====================== */
 
-export const respaldo = () => ({ app: "fonoteca", v: 1, fecha: new Date().toISOString(), c: [...D.c.values()], l: [...D.l.values()] });
+export const respaldo = () => ({ app: "fonoteca", v: 1, fecha: new Date().toISOString(), c: [...D.c.values()], l: [...D.l.values()], o: [...D.o.values()] });
 export function mezclar(datos) {   // une otra biblioteca con esta, sin duplicar
   const pasa = new Map(), cs = new Map(), ls = [];
   for (const s of datos.c || []) {
@@ -137,13 +145,17 @@ export function mezclar(datos) {   // une otra biblioteca con esta, sin duplicar
     const l = { ...y, s: [...new Set(y.s.map((i) => pasa.get(i) || i))].filter((i) => cs.has(i) || D.c.has(i)) }, e = D.l.get(l.id);
     ls.push(e ? { ...((l.m || 0) > (e.m || 0) ? l : e), s: [...new Set([...e.s, ...l.s])] } : l);
   }
-  aplicar([...cs.values()], ls);
+  const os = (datos.o || []).map(sanoOrden).filter((o) => o && !D.o.has(o.k)).map((o) => ({ ...o, v: [...new Set(o.v.map((i) => pasa.get(i) || i))] }));
+  aplicar([...cs.values()], ls, [], [], os);
   return { canciones: cs.size, listas: ls.length };
 }
 
 export async function iniciar() {
   const x = await kv.leer("local").catch(() => null);
-  if (x && !D.usuario) { D.c = new Map(x.c.map(sana).filter(Boolean).map((c) => [c.id, c])); D.l = new Map(x.l.map(sanaLista).filter(Boolean).map((l) => [l.id, l])); }
+  if (x && !D.usuario) {
+    D.c = new Map(x.c.map(sana).filter(Boolean).map((c) => [c.id, c])); D.l = new Map(x.l.map(sanaLista).filter(Boolean).map((l) => [l.id, l]));
+    D.o = new Map((x.o || []).map(sanoOrden).filter(Boolean).map((o) => [o.k, o]));
+  }
   avisar();
   let entro = false;
   try { entro = localStorage.getItem("fonoteca_cuenta") === "1"; } catch { /* sin cuenta */ }
@@ -175,7 +187,7 @@ export async function salir() { const x = await firebase(); await x.signOut(x.au
 function conectar(x, u) {
   try { localStorage.setItem("fonoteca_cuenta", "1"); } catch { /* sigue igual */ }
   if (dejar) dejar();
-  Object.assign(D, { usuario: { uid: u.uid, mail: u.email || "" }, nube: "conectando", c: new Map(), l: new Map() });
+  Object.assign(D, { usuario: { uid: u.uid, mail: u.email || "" }, nube: "conectando", c: new Map(), l: new Map(), o: new Map() });
   crudo = new Map(); hayParte = new Set(); unida = false;
   avisar();
   const falla = (e) => { console.error(e); D.nube = e.code === "permission-denied" ? "reglas" : "conectando"; avisar(); };
@@ -186,7 +198,11 @@ function conectar(x, u) {
       hayParte.add(ch.doc.id);
       const p = ch.doc.id, y = ch.doc.data().x || {}, antes = crudo.get(p) || {};
       crudo.set(p, y);
-      if (p === "aj") { if (y.v && y.v !== antes.v) { try { ajustar(JSON.parse(y.v), true); } catch { /* se ignora */ } } return; }
+      if (p === "aj") {
+        if (y.v && y.v !== antes.v) { try { ajustar(JSON.parse(y.v), true); } catch { /* se ignora */ } }
+        for (const id in y) if (id !== "v" && y[id] !== antes[id]) { let o = null; try { o = sanoOrden(JSON.parse(y[id])); } catch { /* dato roto */ } if (o) { D.o.set(o.k, o); hubo = true; } }
+        return;
+      }
       const M = p === "l" ? D.l : D.c;
       for (const id in y) if (y[id] !== antes[id]) { let v = null; try { v = (p === "l" ? sanaLista : sana)(JSON.parse(y[id])); } catch { /* dato roto: se saltea */ } if (v) { M.set(id, v); hubo = true; } }
       for (const id in antes) if (!(id in y)) { M.delete(id); hubo = true; }
@@ -202,7 +218,7 @@ function conectar(x, u) {
 async function subirLocal() {
   const x = await kv.leer("local").catch(() => null);
   if (!hayParte.has("aj") && AJ.ayudante) ajustar({ ayudante: AJ.ayudante });
-  if (!x || !(x.c.length || x.l.length)) return;
+  if (!x || !(x.c.length || x.l.length || (x.o || []).length)) return;
   mezclar(x);
   await kv.borrar("local").catch(() => {});
 }
@@ -211,7 +227,7 @@ async function desconectar() {
   if (dejar) dejar();
   dejar = null;
   try { localStorage.removeItem("fonoteca_cuenta"); } catch { /* nada */ }
-  Object.assign(D, { usuario: null, nube: "no", c: new Map(), l: new Map() });
+  Object.assign(D, { usuario: null, nube: "no", c: new Map(), l: new Map(), o: new Map() });
   avisar();
 }
 

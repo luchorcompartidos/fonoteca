@@ -3,13 +3,17 @@
 Tu música de YouTube, SoundCloud, Bandcamp y Spotify, reunida por artista.
 App: **https://luchorcompartidos.github.io/fonoteca/** (se puede instalar en el celular y en la PC).
 
-La biblioteca guarda **links**, no archivos. Cada canción puede tener más de un link: si un tema está en Bandcamp y también en YouTube, es una sola canción con dos lugares donde escucharla.
+La biblioteca guarda **links**. Cada canción puede tener más de un link: si un tema está en Bandcamp y también en YouTube, es una sola canción con dos lugares donde escucharla.
 
 ## Qué hace
 
 - **Agregar**: escribir un artista y elegir sus temas, pegar uno o varios links juntos, o tocar *Compartir → Fonoteca* en la app de cada plataforma (con Fonoteca instalada).
+- **Editar**: en ⋮ → lápiz se cambia el link de un tema, y el tema se actualiza con lo que dice el link nuevo.
 - **Biblioteca** por Artistas, Discos, Canciones y Etiquetas, con filtro por plataforma y búsqueda.
-- **Listas** que mezclan plataformas, Favoritos, Recientes, cola y selección múltiple.
+- **Listas** que mezclan plataformas, Favoritos, Recientes y cola.
+- **Ordenar arrastrando** con ≡ en todas las pantallas (en la PC, también desde cualquier parte de la fila).
+- **Elegir varios**: mantener apretado y tocar los demás (en la PC, Ctrl o Mayúsculas + clic). Sirve para temas, artistas, discos, etiquetas y listas.
+- **Reproductor plegable**: el video de YouTube queda chico en una esquina y sigue sonando.
 - **Cuenta opcional** (Google o mail, la misma de ANote... y LISTAS) para ver lo mismo en todos los dispositivos. Sin cuenta, todo queda en el dispositivo.
 
 | Plataforma | Cómo suena |
@@ -19,7 +23,18 @@ La biblioteca guarda **links**, no archivos. Cada canción puede tener más de u
 | Bandcamp | Acá, tocando play una vez en su recuadro. Después la lista sigue sola según la duración. |
 | Spotify, Deezer, Apple Music, Tidal | Se abre en su app o sitio. |
 
-La música suena siempre en el reproductor oficial de cada plataforma. Fonoteca no descarga ni extrae audio.
+La música de las plataformas suena siempre en su reproductor oficial. Fonoteca no descarga ni extrae audio.
+
+## Sin conexión
+
+Un tema suena sin internet si guardás su archivo de audio: ⋮ → **Guardar para escuchar sin conexión**. El archivo lo elegís vos:
+
+- **Bandcamp**: lo que comprás o bajás gratis viene en MP3, FLAC y otros formatos. Si baja un `.zip`, descomprimilo antes.
+- **SoundCloud**: solo los temas en los que el autor habilitó la descarga.
+- **YouTube y Spotify**: no permiten bajar temas para otras apps.
+- **Tuyos**: grabaciones, ensayos o discos que ya tenés.
+
+Para guardar varios juntos, elegí los temas y tocá **Guardar**: los archivos se reconocen por el nombre. Quedan solo en ese dispositivo; no van a la cuenta ni al respaldo.
 
 ## Ayudante
 
@@ -44,4 +59,4 @@ Si al buscar avisa que falta el servicio de YouTube: en el editor, **Servicios +
 - Versiones: `[patch]`, `[minor]` o `[major]` en el commit crea la Release (ver `ESTANDAR-VERSIONES.md` del repo home).
 - Reglas de Firestore: bloque «FONOTECA» de `firestore.rules` en el repo [notas](https://github.com/luchorcompartidos/notas), que las publica solo.
 
-Datos de artistas y discos: [Deezer](https://developers.deezer.com), [MusicBrainz](https://musicbrainz.org) (CC0) y [Wikidata](https://www.wikidata.org) (CC0). Letra: [Archivo](https://github.com/Omnibus-Type/Archivo), de Omnibus-Type (licencia OFL, en `fonts/OFL.txt`).
+Datos de artistas y discos: [Deezer](https://developers.deezer.com), Apple Music, [MusicBrainz](https://musicbrainz.org) (CC0) y [Wikidata](https://www.wikidata.org) (CC0). Letra: [Archivo](https://github.com/Omnibus-Type/Archivo), de Omnibus-Type (licencia OFL, en `fonts/OFL.txt`).
