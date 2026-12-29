@@ -356,16 +356,18 @@ function buscar(dz = "0", n = "", modo = "") {
     if (!modo) ubicar();
   }
   const i = BU.info, mb = i.mb;
-  return `${volver("#/agregar", "Agregar")}<div class="cabv">${BU.img ? `<span class="tapa gr red">${tapa(BU.img)}</span>` : ""}<div><h1>${esc(n)}</h1><p id="bu-sub">${subFicha(mb, i)}</p></div></div><div id="bu-links">${linksFicha(i)}</div>
+  return `${volver("#/agregar", "Agregar")}<div class="cabv"><span id="bu-img" class="tapa gr red"${BU.img ? "" : " hidden"}>${tapa(BU.img)}</span><div><h1>${esc(n)}</h1><p id="bu-sub">${subFicha(mb, i)}</p></div></div><div id="bu-links">${linksFicha(i)}</div>
     <div class="subs" role="tablist">${PANELES.map((p) => `<button type="button" role="tab" class="p-${p}" data-a="panel" data-v="${p}" aria-selected="${BU.p === p}">${PLAT[p].n}</button>`).join("")}</div><div id="pan"><div id="pan-a"></div><div id="lec"></div><div id="pan-b"></div></div>`;
 }
-buscar.tras = () => { pintarPanel(); cargarPanel(); };
+buscar.tras = () => { cortarLecturas(); pintarPanel(); cargarPanel(); };
+// Al redibujar o cambiar de pestaña, el reproductor del que se leía ya no está: esa lectura se empieza de nuevo
+const cortarLecturas = () => Object.values(BU.pag).forEach((g) => { if (g && g.est === "carga") { g.est = g.items.length ? "ok" : ""; g.turno++; } });
 const subFicha = (mb, i) => (BU.modo ? "Resultados para ese tema." : i.buscando && !mb ? "Buscando sus páginas oficiales…" : mb ? [mb.pais, mb.desde && "desde " + mb.desde].filter(Boolean).map(esc).join(", ") + "." : "No encontré datos de este artista. Podés buscar igual en cada plataforma.")
   + (i.candidatos.length > 1 ? ` <button type="button" class="enlace" data-a="otroArtista">¿Es otro ${esc(BU.n)}?</button>` : "");
-const linksFicha = (i) => (i.links.length ? `<p class="paginas">${i.links.map((l) => `<a class="chip p-${l.p}" href="${esc(l.u)}" target="_blank" rel="noopener">${PLAT[l.p].n}${ic("afuera")}</a>`).join("")}</p>` : "");
+const linksFicha = (i) => (i.links.length ? `<p class="paginas">${F.ORDEN.map(oficial).filter(Boolean).map((l) => `<a class="chip p-${l.p}" href="${esc(l.u)}" target="_blank" rel="noopener">${PLAT[l.p].n}${ic("afuera")}</a>`).join("")}</p>` : "");
 async function ubicar(mbid) {
   const k = BU.k, vale = () => BU.k === k;
-  if (!BU.dz || !BU.img) { const x = await F.artistaDeezer(BU.n).catch(() => null); if (!vale()) return; if (x) { BU.dz = BU.dz || x.dz; BU.img = x.dz === BU.dz ? x.img : ""; if (ruta().n === "buscar" && !$(".cabv .tapa.gr")) pintar(); } }
+  if (!BU.dz || !BU.img) { const x = await F.artistaDeezer(BU.n).catch(() => null); if (!vale()) return; if (x) { BU.dz = BU.dz || x.dz; BU.img = x.dz === BU.dz ? x.img : ""; const im = $("#bu-img"); if (im && BU.img) { im.innerHTML = tapa(BU.img); im.hidden = false; } } }
   await F.ubicarArtista({ dz: mbid ? 0 : BU.dz, nombre: BU.n, mbid }, (info) => {
     if (!vale()) return;
     if (mbid) info.candidatos = BU.info.candidatos;
@@ -376,8 +378,8 @@ async function ubicar(mbid) {
     cargarPanel();
   });
 }
-const pagDe = (p) => BU.pag[p] || (BU.pag[p] = { est: "", items: [], sig: "", msg: "", hecho: "" });
-const oficial = (p) => BU.info.links.find((l) => l.p === p);
+const pagDe = (p) => BU.pag[p] || (BU.pag[p] = { est: "", items: [], sig: "", msg: "", hecho: "", turno: 0 });
+const oficial = (p) => BU.info.links.find((l) => l.p === p && (p !== "yt" || /^UC/.test(l.id))) || BU.info.links.find((l) => l.p === p);   // en YouTube, mejor el canal con su id
 const deQuien = () => (BU.modo ? "" : BU.n);
 
 function panel() {
@@ -420,10 +422,11 @@ async function cargarPanel(pedido) {
   else if (p === "sc" && o) hacer = async () => ({ items: await temasSC(o, deQuien(), $("#lec")), sig: "" });
   else if (p === "bc" && o && con) hacer = async () => ({ items: (await F.temasDeBandcamp(o, deQuien())).items, sig: "" });
   if (!hacer) return;
+  const t = ++g.turno;
   g.est = "carga"; g.msg = ""; if (!/^mas/.test(pedido || "")) g.items = g.items.filter((x) => x.pegado);
   pintarPanel();
-  try { const r = await hacer(); if (BU.k !== k) return; g.items.push(...r.items.filter((x) => !g.items.some((y) => F.mismoLink(x.l, y.l)))); g.sig = r.sig; }
-  catch (e) { g.msg = e.message || "No se pudo leer la lista."; g.sig = ""; }
+  try { const r = await hacer(); if (BU.k !== k || g.turno !== t) return; g.items.push(...r.items.filter((x) => !g.items.some((y) => F.mismoLink(x.l, y.l)))); g.sig = r.sig; }
+  catch (e) { if (g.turno !== t) return; g.msg = e.message || "No se pudo leer la lista."; g.sig = ""; }
   g.est = "ok";
   if (BU.k === k && BU.p === p && ruta().n === "buscar") pintarPanel();
 }
@@ -652,7 +655,7 @@ const A = {
   },
 
   // buscar
-  panel: (b) => { BU.p = b.dataset.v; BU.tocoP = true; const l = $("#lec"); if (l) l.replaceChildren(); pagDe(BU.p).est = pagDe(BU.p).items.length ? "ok" : ""; document.querySelectorAll('.subs [data-a="panel"]').forEach((x) => x.setAttribute("aria-selected", x === b)); pintarPanel(); cargarPanel(); },
+  panel: (b) => { BU.p = b.dataset.v; BU.tocoP = true; cortarLecturas(); const l = $("#lec"); if (l) l.replaceChildren(); document.querySelectorAll('.subs [data-a="panel"]').forEach((x) => x.setAttribute("aria-selected", x === b)); pintarPanel(); cargarPanel(); },
   canal: () => { cargarPanel("canal"); }, masCand: () => { const g = pagDe(BU.p); cargarPanel(g.hecho === "texto" ? "mas-texto" : "mas-canal"); },
   elegirCand: (b) => { const x = candDe(b), k = F.claveLink(x.l); if (BU.sel.has(k)) BU.sel.delete(k); else BU.sel.set(k, x); const li = b.closest("li"); li.outerHTML = filaCand(x, +li.dataset.i); pintarAcc(); }, irACancion: (b) => detalle(b.dataset.id),
   probar: (b) => { const x = candDe(b), id = tieneLink(x.l); if (id) P.tocar([id]); else P.probar(x); },

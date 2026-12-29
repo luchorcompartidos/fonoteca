@@ -182,6 +182,8 @@ with sync_playwright() as pw:
     p.click("#nav >> text=Agregar"); p.fill("#ag", "bestia"); p.wait_for_selector("#sug li a:has-text('9 discos')"); foto(p, "09-sugerencias"); p.click("#sug li a:has-text('9 discos')")
     p.wait_for_function("() => document.querySelectorAll('.paginas .chip').length === 5"); ver("Argentina, desde 2011" in p.inner_text("#bu-sub"), "datos del artista")
     p.wait_for_selector(".cand"); cuantos(p, "#lec iframe", 1, "la lista del canal sale del reproductor oficial")
+    for q in ("sc", "yt", "sc"): p.click(f'[data-a="panel"][data-v="{q}"]')
+    p.wait_for_selector(".cand:has-text('El amor ya va a llegar')"); ver(p.locator(".nota:has-text('Buscando temas')").count() == 0, "cambiar rápido de pestaña no deja una lectura colgada"); p.click('[data-a="panel"][data-v="yt"]'); p.wait_for_selector(".cand:has-text('Luchador')")
     p.click('[data-a="panel"][data-v="sc"]'); p.wait_for_selector(".cand:has-text('El amor ya va a llegar')"); ver("Ya lo tenés" in p.inner_text(".cand:has-text('Omar')"), "marca lo que ya está")
     p.click(".cand:has-text('El amor') .cuerpo"); foto(p, "10-buscar"); p.click('[data-a="candBib"]'); p.wait_for_timeout(200); ver(p.evaluate("() => [...FNT.D.c.values()].some(c => c.t === 'El amor ya va a llegar' && c.a === 'Bestia Bebé')"), "agrega lo elegido")
     p.click('.cand:has-text("El amor") [data-a="probar"]') if p.locator('.cand:has-text("El amor") [data-a="probar"]').count() else None
