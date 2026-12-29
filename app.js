@@ -433,11 +433,24 @@ async function temasSC(l, artista, donde) {
   if (!donde) f.remove();
   return s.filter((x) => x.title && x.permalink_url).map((x) => F.deSoundCloud(x, artista));
 }
-async function idsDeLista(id, donde) {
+// Los videos de un canal, sin ayudante. Con su id (UC…) se conoce su lista; UULF es la que no trae videos cortos.
+// Con un @nombre no hay forma directa. Se prueba el canal que encontró la app y después el nombre como usuario antiguo de YouTube, que puede ser de otra persona: por eso se comprueba de quién son los videos
+async function idsDeCanal(o, donde) {
+  const deId = (id) => idsDeLista("UULF" + id.slice(2), donde).catch(() => idsDeLista("UU" + id.slice(2), donde));
+  if (/^UC/.test(o.id)) return deId(o.id);
+  const h = BU.info.links.find((l) => l.p === "yt" && /^UC/.test(l.id)), nombre = o.id.replace(/^(@|c\/|user\/)/, "");
+  for (const hacer of [h && (() => deId(h.id)), () => idsDeLista(nombre, donde, true)]) {
+    const ids = hacer && await hacer().catch(() => null);
+    if (ids && await F.esDelCanal(ids, nombre)) return ids;
+  }
+  if (donde) donde.replaceChildren();
+  throw F.falla(`No pude ver los videos de ${o.id[0] === "@" ? o.id : nombre} sin el ayudante.`, "En la PC, entrá al canal en YouTube y tocá «…más», Compartir canal y Copiar ID del canal. Pegalo acá arriba: empieza con UC.");
+}
+async function idsDeLista(id, donde, usuario) {   // usuario: id es un nombre de usuario antiguo, y se piden los videos que subió
   await P.apiYT();
   const f = document.createElement("iframe"), caja = donde || $("#lector");
   f.title = "YouTube"; f.width = "100%"; f.height = donde ? "220" : "200"; f.allow = "autoplay; encrypted-media; picture-in-picture";
-  f.src = `https://www.youtube.com/embed/videoseries?list=${E(id)}&enablejsapi=1&playsinline=1&rel=0&origin=${E(location.origin)}`;
+  f.src = `https://www.youtube.com/embed/${usuario ? "?listType=user_uploads&" : "videoseries?"}list=${E(id)}&enablejsapi=1&playsinline=1&rel=0&origin=${E(location.origin)}`;
   caja.replaceChildren(...(donde ? [cabLector("YouTube")] : []), f);
   let mal = false, ids = null;
   const p = await Promise.race([new Promise((ok) => { const y = new YT.Player(f, { events: { onReady: () => ok(y), onError: () => { mal = true; } } }); }), espera(14000).then(() => null)]);
@@ -553,7 +566,7 @@ function hojaPaginas() {
   };
   abrirHoja(`${cabH("Links de " + BU.n)}<p class="nota">Son sus páginas en cada plataforma. Los temas que ya guardaste no cambian.</p>
     <form data-s="paginas">${[...EDITABLES, ...F.ORDEN.filter((p) => !EDITABLES.includes(p) && oficial(p))].map(fila).join("")}
-    <p class="nota">En YouTube conviene la dirección del canal que empieza con youtube.com/channel/UC…: con esa se ven sus videos acá sin el ayudante.</p>
+    <p class="nota">En YouTube, lo más seguro es el ID del canal, que empieza con UC. Está en la PC, en su canal: «…más», Compartir canal, Copiar ID del canal. Con un @nombre, sus videos no siempre se pueden ver acá sin el ayudante.</p>
     <div class="bots"><button class="btn pri"><span>Guardar</span></button>${boton("cerrarHoja", "", "Cancelar")}</div></form>
     ${BU.iguales.length > 1 ? `<p>¿No es este artista? <button type="button" class="enlace" data-a="otroArtista" data-v="1">Elegir otro que se llama igual</button></p>` : ""}`, "pags");
 }
@@ -567,11 +580,11 @@ function panel() {
   if (p === "yt" && con) {
     arriba = `<form class="entrada" data-s="buscarYT">${caja(`<input name="q" type="search" value="${esc(BU.q)}" placeholder="Buscar en YouTube" aria-label="Buscar en YouTube">`)}<button class="btn"><span>Buscar</span></button></form>` + pegar;
     if (o) pista = `<p class="nota">${g.hecho === "canal" ? "Son los videos de su canal oficial." : `<button type="button" class="enlace" data-a="canal">Ver los videos de su canal oficial</button>`}</p>`;
-  } else if (p === "yt" && (g.msg || !(o && /^UC/.test(o.id)))) pista = `<p class="nota">Para buscar en YouTube desde acá hace falta el <a href="#/ajustes">ayudante</a>. Mientras tanto, buscá allá, copiá los links y pegalos arriba.</p>${buscarla}`;
+  } else if (p === "yt" && (g.msg || !o)) pista = `<p class="nota">Para buscar en YouTube desde acá hace falta el <a href="#/ajustes">ayudante</a>. Mientras tanto, buscá allá, copiá los links y pegalos arriba.</p>${buscarla}`;
   else if (p === "sc" && !o) pista = `<p class="nota">No encontré su perfil oficial. Buscalo en SoundCloud y pegá arriba el link del perfil, para ver sus temas, o el de cada tema.</p>${buscarla}`;
   else if (p === "bc" && !(o && con)) pista = `<p class="nota">${con ? "No encontré su página oficial: pegala arriba y se ven sus discos." : `Para ver sus temas desde acá hace falta el <a href="#/ajustes">ayudante</a>.`} También podés pegar los links de los temas, o el código de «Share / Embed» de Bandcamp, que hace que el tema suene acá.</p>${buscarla}`;
   else if (p === "sp") pista = `<p class="nota">Spotify no permite listar sus temas en otras apps. ${o ? "Abrí su página" : "Buscalo allá"}, y en cada tema o disco tocá Compartir y después Copiar enlace. Podés pegar varios juntos.</p>${buscarla}`;
-  const lista = `${g.est === "carga" ? lugar({ t: "lee", que: `Buscando temas en ${n}…` }) : g.msg ? lugar({ t: "mal", que: g.msg.message, hacer: g.msg.hacer }) : ""}
+  const lista = `${g.est === "carga" || (p === "yt" && !con && o && !g.est && BU.info.buscando) ? lugar({ t: "lee", que: `Buscando temas en ${n}…` }) : g.msg ? lugar({ t: "mal", que: g.msg.message, hacer: g.msg.hacer }) : ""}
     ${g.items.length ? `<ul class="filas cands">${g.items.map((x, i) => filaCand(x, i)).join("")}</ul>` : g.est === "ok" && !g.msg ? '<p class="nota">No hay temas para mostrar.</p>' : ""}${g.sig ? `<p>${boton("masCand", "", "Ver más")}</p>` : ""}`;
   return { a: arriba, m: mensaje(g.msj), c: pista, b: lista };
 }
@@ -593,8 +606,9 @@ async function cargarPanel(pedido) {
   if (!pedido && (g.est || (BU.info.buscando && !o))) return;   // ya está, o todavía se busca su página oficial
   let hacer = null;
   if (p === "yt" && con) hacer = pedido === "texto" || pedido === "mas-texto" || !o ? async () => { const r = await F.buscarEnYouTube(BU.q || BU.n, deQuien(), pedido === "mas-texto" ? g.sig : ""); g.hecho = "texto"; return r; } : async () => { const r = await F.listaDeYouTube(o, deQuien(), pedido === "mas-canal" ? g.sig : ""); g.hecho = "canal"; return r; };
-  else if (p === "yt" && o && /^UC/.test(o.id)) hacer = async () => {
-    if (!g.ids) g.ids = await idsDeLista("UULF" + o.id.slice(2), $("#lec")).catch(() => idsDeLista("UU" + o.id.slice(2), $("#lec")));   // UULF: sin videos cortos
+  else if (p === "yt" && o && BU.info.buscando && !/^UC/.test(o.id)) return;   // con un @nombre ayuda conocer el canal que encuentre la app
+  else if (p === "yt" && o) hacer = async () => {
+    if (!g.ids) g.ids = await idsDeCanal(o, $("#lec"));
     const n = g.items.filter((x) => !x.pegado).length + (g.salto || 0), lote = g.ids.slice(n, n + 24), items = await F.titulosDeYouTube(lote, deQuien());
     g.salto = (g.salto || 0) + lote.length - items.length; g.hecho = "canal";
     return { items, sig: n + 24 < g.ids.length ? "si" : "" };

@@ -71,6 +71,7 @@ export function leerLink(crudo) {
   const s = String(crudo ?? "").trim();
   let m = s.match(/^spotify:(track|album|playlist|artist):([A-Za-z0-9]+)/);
   if (m) return spotify(m[1], m[2]);
+  if (/^UC[\w-]{22}$/.test(s)) return leerLink("https://www.youtube.com/channel/" + s);   // lo que da «Copiar ID del canal» en YouTube
   let u;
   try { u = new URL(/^https?:/i.test(s) ? s : "https://" + s); } catch { return null; }
   const host = u.hostname.toLowerCase(), h = host.replace(/^(www|m|music)\./, ""), p = decodeURIComponent(u.pathname), q = u.searchParams;
@@ -142,7 +143,7 @@ export function extraerLinks(texto) {
     sumar(l);
     return " ";
   });
-  const re = /spotify:(?:track|album|playlist|artist):[A-Za-z0-9]+|https?:\/\/[^\s<>"'«»“”]+|(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|spotify\.com|soundcloud\.com|bandcamp\.com|deezer\.com|tidal\.com)\/[^\s<>"'«»“”]+/gi;
+  const re = /spotify:(?:track|album|playlist|artist):[A-Za-z0-9]+|(?<![\w/=-])UC[\w-]{22}(?![\w-])|https?:\/\/[^\s<>"'«»“”]+|(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|spotify\.com|soundcloud\.com|bandcamp\.com|deezer\.com|tidal\.com)\/[^\s<>"'«»“”]+/gi;
   for (const m of t.matchAll(re)) sumar(leerLink(m[0].replace(/[),.;!?]+$/, "")));
   return out;
 }
@@ -438,6 +439,16 @@ export async function listaDeYouTube(l, artista, pagina) {
 export async function titulosDeYouTube(ids, artista) {
   const r = await Promise.all(ids.map((id) => datosDeLink(youtube(id), artista).catch(() => null)));
   return r.filter((x) => x && x.t && !x.aviso).map((x) => cand(x.l, x));
+}
+
+// De quién es un video: su @nombre, sin la arroba y en minúsculas. Prueba con los primeros, por si alguno es privado
+const plano = (s) => { let x = String(s || ""); try { x = decodeURIComponent(x); } catch { /* queda como vino */ } return x.replace(/^(@|c\/|user\/)/, "").normalize("NFC").toLowerCase(); };
+export async function esDelCanal(ids, nombre) {
+  for (const id of ids.slice(0, 3)) {
+    const l = youtube(id), d = await cacheado("oe:" + l.u, 30 * DIA, () => json("https://www.youtube.com/oembed?format=json&url=" + E(l.u))).catch(() => null);
+    if (d && d.author_url) return plano(d.author_url.split("youtube.com/").pop()) === plano(nombre);
+  }
+  return false;
 }
 
 export async function temasDeBandcamp(l, artista) {
