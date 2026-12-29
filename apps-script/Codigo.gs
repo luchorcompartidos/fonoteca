@@ -96,9 +96,9 @@ function bandcamp(p) {
 }
 function leerBandcamp(html, base) {
   const abs = h => /^https?:/.test(h || "") ? h : base + (h || "");
-  const crudo = html.match(/data-tralbum="([^"]*)"/);
-  if (crudo) {   // un tema o un disco (un artista con un solo disco también cae acá)
-    const j = JSON.parse(sinCodigos(crudo[1])), disco = j.item_type === "album";
+  const crudo = html.match(/data-tralbum="([^"]*)"/), j = crudo ? JSON.parse(sinCodigos(crudo[1])) : null;
+  if (j && j.current && j.id) {   // un tema o un disco (un artista con un solo disco también cae acá); la página del artista lo trae vacío
+    const disco = j.item_type === "album";
     const temas = (j.trackinfo || []).filter(x => x.track_id).map(x => ({
       id: x.track_id, n: x.track_num || 0, t: x.title, a: x.artist || "", dur: Math.round(x.duration || 0), u: abs(x.title_link), suena: !!x.streaming
     }));
