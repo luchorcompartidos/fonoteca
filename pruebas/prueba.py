@@ -1,0 +1,230 @@
+"""Prueba de Fonoteca en Chrome sin pantalla, con todas las plataformas simuladas (no usa la red).
+
+    python3 pruebas/prueba.py [carpeta para capturas]
+
+Levanta un servidor local (el service worker no anda con páginas simuladas) y recorre: agregar por link, repetidos,
+reproducción encadenada, listas, búsqueda de artistas, ayudante, cuenta y nube, compartir desde el celular y sin conexión.
+"""
+import functools, http.server, json, pathlib, re, sys, threading, urllib.parse
+from playwright.sync_api import sync_playwright
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+CAP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+if CAP: CAP.mkdir(parents=True, exist_ok=True)
+
+
+class Mudo(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Mudo, directory=str(RAIZ)))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{srv.server_port}/"
+
+YT = {"aaaaaaaaaa1": ("Bestia Bebé - Luchador de Boedo (Video oficial)", "Bestia Bebé"), "aaaaaaaaaa2": ("Winona Riders - Dopamina [Official Audio]", "Winona Riders"),
+      "aaaaaaaaaa3": ("Jugo de Uva", "Bestia Bebé - Topic"), "aaaaaaaaaa4": ("Las Ligas Menores - Renault Fuego (En vivo)", "KEXP"), "bbbbbbbbbb1": ("Privado", "x")}
+SC = {"https://soundcloud.com/bestiabebe/omar": ("Omar by Bestia Bebé", "Bestia Bebé", 501), "https://api.soundcloud.com/tracks/501": ("Omar by Bestia Bebé", "Bestia Bebé", 501), "https://on.soundcloud.com/Xy12": ("Vamos a destruir by Bestia Bebé", "Bestia Bebé", 502)}
+SP = {"1111111111111111111111": "Luchador de Boedo", "2222222222222222222222": "Fuego artificial"}
+GRIS = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90"><rect width="90" height="90" fill="#%s"/><circle cx="45" cy="45" r="26" fill="#fff" opacity=".35"/></svg>'
+
+YT_API = """
+window.YT = { Player: class { constructor(id, o) { this.o = o; const n = typeof id === 'string' ? document.getElementById(id) : id; const f = document.createElement('iframe'); f.src = 'https://www.youtube.com/embed/x'; f.id = n.id; f.width = o.width; f.height = o.height; n.replaceWith(f); this.f = f; if (!(o.playerVars || {}).list) window.__yt = this; this.log = []; setTimeout(() => o.events.onReady({ target: this }), 20); }
+  loadVideoById(id) { this.id = id; this.log.push(id); this.t = 0; setTimeout(() => id === 'bbbbbbbbbb1' ? this.o.events.onError({ data: 150 }) : this.est(1), 30); } loadPlaylist(x) { this.id = x.list; this.est(1); }
+  est(n) { this.e = n; this.o.events.onStateChange({ data: n }); } playVideo() { this.est(1); } pauseVideo() { this.est(2); } stopVideo() { this.e = 5; } seekTo(s) { this.t = s; } getCurrentTime() { return this.t += .5; } getDuration() { return 200; } getPlaylist() { return ['aaaaaaaaaa1', 'aaaaaaaaaa2']; } getPlaylistIndex() { return 1; } destroy() { this.f.remove(); } } };
+"""
+SC_API = """
+window.SC = { Widget: Object.assign((f) => { const w = { on: {}, bind(e, g) { w.on[e] = g; if (e === 'ready') setTimeout(() => { g(); if (/auto_play=true/.test(f.src)) w.on.play && w.on.play(); }, 30); }, load(u, o) { w.url = u; setTimeout(() => { w.on.ready(); if (o.auto_play) w.on.play(); }, 30); }, play() { w.on.play(); }, pause() { w.on.pause && w.on.pause(); }, seekTo() {}, getDuration(c) { c(180000); }, getCurrentSoundIndex(c) { c(1); },
+  getSounds(c) { c([{ id: 501, title: 'Omar', permalink_url: 'https://soundcloud.com/bestiabebe/omar?x=1', user: { username: 'Bestia Bebé' }, duration: 180000, artwork_url: 'https://i1.sndcdn.com/a-large.jpg' }, { id: 503, title: 'El amor ya va a llegar', permalink_url: 'https://soundcloud.com/bestiabebe/el-amor', user: { username: 'Bestia Bebé' }, duration: 210000 }]); } }; w.url = f.src; if (/auto_play=true/.test(f.src)) window.__sc = w; return w; }, { Events: { READY: 'ready', PLAY: 'play', PAUSE: 'pause', FINISH: 'finish', PLAY_PROGRESS: 'prog', ERROR: 'error' } }) };
+"""
+# Firebase de mentira: los documentos viven en localStorage, para ver qué queda en «la nube» al recargar
+FB = {
+    "app": "export const initializeApp = (c, n) => ({ n });",
+    "auth": """const a = { u: JSON.parse(localStorage.getItem('fb_u') || 'null'), l: [] }; const va = () => a.l.forEach(f => f(a.u)); const pone = u => { a.u = u; localStorage.setItem('fb_u', JSON.stringify(u)); va(); };
+export const getAuth = () => a; export const onAuthStateChanged = (x, f) => { a.l.push(f); setTimeout(() => f(a.u), 10); }; export class GoogleAuthProvider {}
+export const signInWithPopup = async () => pone({ uid: 'u1', email: 'prueba@gmail.com' }); export const signInWithEmailAndPassword = async (x, m, p) => { if (p !== 'correcta') throw { code: 'auth/invalid-credential' }; pone({ uid: 'u1', email: m }); }; export const createUserWithEmailAndPassword = signInWithEmailAndPassword; export const sendPasswordResetEmail = async () => {}; export const signOut = async () => pone(null);""",
+    "firestore": """const lee = () => JSON.parse(localStorage.getItem('fb_d') || '{}'); let subs = []; const DEL = { del: 1 };
+export const getFirestore = () => ({}); export const initializeFirestore = () => ({}); export const persistentLocalCache = () => 0; export const persistentMultipleTabManager = () => 0; export const deleteField = () => DEL;
+export const doc = (d, ...p) => p.join('/'); export const collection = (d, ...p) => p.join('/'); export const getDoc = async () => { if (localStorage.getItem('fb_sin')) throw { code: 'permission-denied' }; return {}; };
+const emitir = (s, ids) => { const d = lee(); s.f({ metadata: { fromCache: false }, docChanges: () => Object.keys(d).filter(k => k.startsWith(s.c + '/') && (!ids || ids.has(k))).map(k => ({ doc: { id: k.split('/').pop(), data: () => d[k] } })) }); };
+export const onSnapshot = (c, o, f) => { const s = { c, f }; subs.push(s); setTimeout(() => emitir(s), 15); return () => { subs = subs.filter(x => x !== s); }; };
+export const writeBatch = () => { const ops = []; return { set: (r, v) => ops.push([r, v, 0]), update: (r, v) => ops.push([r, v, 1]), commit: async () => { const d = lee(), t = new Set(); for (const [r, v, up] of ops) { t.add(r); if (!up) { d[r] = { ...(d[r] || {}), ...v }; continue; } if (!d[r]) throw { code: 'not-found' }; for (const k in v) { const i = k.indexOf('.'), a = k.slice(0, i), b = k.slice(i + 1); d[r][a] = d[r][a] || {}; if (v[k] === DEL || (v[k] && v[k].del)) delete d[r][a][b]; else { if (typeof v[k] !== 'string') throw new Error('se esperaba texto'); d[r][a][b] = v[k]; } } } localStorage.setItem('fb_d', JSON.stringify(d)); subs.forEach(s => emitir(s, t)); } }; };""",
+}
+MB_LINKS = ["https://open.spotify.com/artist/5555555555555555555555", "https://bestiabebe.bandcamp.com/", "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv", "https://soundcloud.com/bestiabebe", "https://www.instagram.com/x"]
+
+
+def deezer(ruta, q):
+    if ruta.startswith("search/artist"):
+        return {"data": [{"id": 77, "name": "Bestia Bebé", "nb_album": 9, "nb_fan": 1000, "picture_medium": "https://img.test/c94f4f.svg"}, {"id": 78, "name": "Bestia", "nb_album": 1, "nb_fan": 3, "picture_medium": ""}]}
+    if ruta.startswith("search"):
+        if "Luchador" in q: return {"data": [{"title": "Luchador de Boedo", "title_short": "Luchador de Boedo", "artist": {"name": "Bestia Bebe"}, "album": {"title": "Jugo de Uva", "cover_medium": "https://img.test/4f8bc9.svg"}, "duration": 205}]}
+        return {"data": []}
+    return {"error": {"message": "sin datos"}}
+
+
+def ayudante(p):
+    a = p.get("a", "")
+    if a == "": return {"ok": True, "app": "fonoteca", "yt": True}
+    if a == "yt": return {"ok": True, "sig": "", "items": [{"id": "aaaaaaaaaa2", "t": "Winona Riders - Dopamina [Official Audio]", "ch": "Winona Riders", "dur": 240}, {"id": "aaaaaaaaaa1", "t": "Bestia Beb&eacute; - Luchador de Boedo (Video oficial)", "ch": "Bestia Bebé", "dur": 205}]}
+    if a == "ytl": return {"ok": True, "sig": "", "canal": "Bestia Bebé", "items": [{"id": "aaaaaaaaaa1", "t": "Bestia Bebé - Luchador de Boedo (Video oficial)", "ch": "Bestia Bebé", "dur": 205}, {"id": "cccccccccc1", "t": "Bestia Bebé - Patrullas del terror (en vivo)", "ch": "Bestia Bebé", "dur": 260}]}
+    if a == "corto": return {"ok": True, "u": "https://open.spotify.com/track/2222222222222222222222"}
+    if a == "bc":
+        if "/album/" in p["u"]: return {"ok": True, "tipo": "d", "id": 900, "t": "Gracias por la magia", "a": "Bestia Bebé", "img": "https://img.test/c9a64f.svg", "anio": "2021", "u": p["u"], "al": 900, "disco": "Gracias por la magia", "temas": [{"id": 901, "n": 1, "t": "Un tema de Bandcamp", "a": "", "dur": 3, "u": "https://bestiabebe.bandcamp.com/track/un-tema", "suena": True}, {"id": 902, "n": 2, "t": "Otro tema", "a": "", "dur": 170, "u": "https://bestiabebe.bandcamp.com/track/otro", "suena": True}]}
+        if "/track/" in p["u"]: return {"ok": True, "tipo": "c", "id": 901, "t": "Un tema de Bandcamp", "a": "Bestia Bebé", "img": "https://img.test/c9a64f.svg", "anio": "2021", "u": p["u"], "al": 900, "disco": "Gracias por la magia", "temas": [{"id": 901, "n": 1, "t": "Un tema de Bandcamp", "a": "", "dur": 3, "u": p["u"], "suena": True}]}
+        return {"ok": True, "tipo": "a", "a": "Bestia Bebé", "u": p["u"], "items": [{"tipo": "d", "id": 900, "u": "https://bestiabebe.bandcamp.com/album/gracias", "img": "https://img.test/c9a64f.svg", "t": "Gracias por la magia", "a": ""}]}
+    return {"ok": False, "error": "pedido desconocido"}
+
+
+pedidos_raros = []
+
+
+def atender(r):
+    u = urllib.parse.urlparse(r.request.url); q = dict(urllib.parse.parse_qsl(u.query)); h = u.hostname
+    js = lambda t: r.fulfill(content_type="text/javascript", headers={"access-control-allow-origin": "*"}, body=t)
+    dato = lambda d, st=200: r.fulfill(status=st, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps(d))
+    if h == "127.0.0.1": return r.continue_()
+    if h == "www.youtube.com" and u.path == "/iframe_api": return js(YT_API)
+    if h == "www.youtube.com" and u.path == "/oembed":
+        i = urllib.parse.parse_qs(urllib.parse.urlparse(q["url"]).query).get("v", [""])[0]
+        return dato({"title": YT[i][0], "author_name": YT[i][1]}) if i in YT else dato({}, 404)
+    if h == "w.soundcloud.com" and u.path.endswith("api.js"): return js(SC_API)
+    if h == "soundcloud.com" and u.path == "/oembed":
+        x = SC.get(q["url"]); return dato({"title": x[0], "author_name": x[1], "thumbnail_url": "https://img.test/c97b4f.svg", "html": f'<iframe src="https://w.soundcloud.com/player/?visual=true&url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F{x[2]}&show_artwork=true"></iframe>'}) if x else dato({}, 404)
+    if h == "open.spotify.com" and u.path == "/oembed":
+        i = q["url"].split("/")[-1]; return dato({"title": SP[i], "thumbnail_url": "https://img.test/4fc97b.svg"}) if i in SP else dato({}, 404)
+    if h == "api.deezer.com": return js(f'{q["callback"]}({json.dumps(deezer(u.path[1:], q.get("q", "")))})')
+    if h == "query.wikidata.org": return dato({"results": {"bindings": []}})
+    if h == "musicbrainz.org":
+        if u.path.endswith("/artist"): return dato({"artists": [{"id": "mb1", "name": "Bestia Bebé", "country": "AR", "area": {"name": "Argentina"}}, {"id": "mb2", "name": "Bestia Bebe", "country": "ES", "disambiguation": "dúo punk"}]})
+        return dato({"id": "mb1", "name": "Bestia Bebé", "area": {"name": "Argentina"}, "life-span": {"begin": "2011"}, "relations": [{"type": "x", "url": {"resource": x}} for x in MB_LINKS]})
+    if h == "script.google.com": return dato(ayudante(q))
+    if h == "api.github.com": return dato([])
+    if h == "www.gstatic.com":
+        m = re.search(r"firebase-(\w+)\.js", u.path); return js(FB[m[1]])
+    if h == "img.test" or "ytimg" in h or "sndcdn" in h:
+        c = re.search(r"/([0-9a-f]{6})\.svg", u.path); return r.fulfill(content_type="image/svg+xml", body=GRIS % (c[1] if c else "7a869c"))
+    if r.request.resource_type == "document": return r.fulfill(content_type="text/html", body=f'<body style="margin:0;font:14px sans-serif;background:#223;color:#fff;display:grid;place-items:center;height:100vh"><button style="font-size:16px">play {h}</button>')
+    pedidos_raros.append(r.request.url); return r.abort()
+
+
+ok = 0
+def ver(cond, que):
+    global ok
+    if not cond: raise AssertionError("FALLA: " + que)
+    ok += 1
+
+
+with sync_playwright() as pw:
+    nav = pw.chromium.launch(args=["--no-sandbox", "--no-proxy-server"])
+    errores = []
+
+    def abrir(ancho=390, alto=800, tema="light", **k):
+        ctx = nav.new_context(viewport={"width": ancho, "height": alto}, color_scheme=tema, locale="es-AR", service_workers="block" if not k.pop("sw", 0) else "allow", device_scale_factor=2 if ancho < 600 else 1, has_touch=ancho < 600, **k)
+        ctx.route("**/*", atender)
+        p = ctx.new_page(); p.set_default_timeout(6000)
+        p.on("pageerror", lambda e: errores.append(str(e))); p.on("console", lambda m: errores.append(m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
+        return ctx, p
+
+    def cuantos(p, sel, n, que):
+        try: p.wait_for_function("([s, n]) => document.querySelectorAll(s).length === n", arg=[sel, n], timeout=4000)
+        except Exception: raise AssertionError(f"FALLA: {que} (hay {p.locator(sel).count()}, se esperaban {n})")
+        ver(True, que)
+
+    foto = lambda p, n: CAP and p.screenshot(path=str(CAP / f"{n}.png"))
+    ctx, p = abrir()
+    p.goto(BASE); p.wait_for_selector(".inicio"); foto(p, "01-inicio")
+
+    # 1. Agregar por link: varias plataformas juntas, títulos limpios y una lista nueva
+    p.click("text=Agregar música"); p.fill("#ag", "https://youtu.be/aaaaaaaaaa1?si=abc\nhttps://soundcloud.com/bestiabebe/omar?utm=1 y https://open.spotify.com/intl-es/track/2222222222222222222222?si=9")
+    p.wait_for_selector('[data-a="agGuardar"]:not([disabled])'); p.wait_for_timeout(250)
+    filas = p.eval_on_selector_all(".rv", "l => l.map(x => [...x.querySelectorAll('input')].map(i => i.value))")
+    ver(filas[0] == ["Luchador de Boedo", "Bestia Bebé", "Jugo de Uva"], f"YouTube: título, artista y disco ({filas[0]})")
+    ver(filas[1][:2] == ["Omar", "Bestia Bebé"], f"SoundCloud: título y artista ({filas[1]})")
+    ver(filas[2][0] == "Fuego artificial" and filas[2][1] == "", "Spotify: título, y artista a completar")
+    p.fill(".rv:nth-child(3) [data-f=a]", "Las Ligas Menores"); foto(p, "02-agregar")
+    p.select_option('[data-c="agLista"]', "+"); p.fill('#hoja input', "Mezcla"); p.click("#hoja button.pri"); p.fill("#agEti", "Indie, Viaje")
+    p.click('[data-a="agGuardar"]'); p.wait_for_selector("#aviso.ver"); ver("3 temas agregados" in p.inner_text("#aviso"), "aviso de agregados")
+
+    # 2. Repetidos: el mismo tema en Spotify se suma como otro link; el mismo link no se duplica
+    p.fill("#ag", "https://open.spotify.com/track/1111111111111111111111 https://www.youtube.com/watch?v=aaaaaaaaaa1"); p.wait_for_selector('[data-a="agGuardar"]:not([disabled])')
+    p.fill(".rv:nth-child(1) [data-f=a]", "bestia bebe"); p.click('[data-a="agGuardar"]'); p.wait_for_timeout(200)
+    n = p.evaluate("() => [FNT.D.c.size, [...FNT.D.c.values()].find(c => c.t === 'Luchador de Boedo').l.map(l => l.p).join()]")
+    ver(n == [3, "yt,sp"], f"no duplica y suma el link ({n})")
+
+    # 3. Biblioteca por artista, con sus plataformas mezcladas
+    p.click("#nav >> text=Biblioteca"); p.wait_for_selector(".grupos"); cuantos(p, ".grupos li a", 2, "dos artistas"); foto(p, "03-artistas")
+    p.click("text=Bestia Bebé"); p.wait_for_selector("#filas"); ver(p.locator("#filas .fila").count() == 2 and "Sin disco" in p.inner_text("#filas"), "temas del artista, agrupados por disco"); foto(p, "04-artista")
+
+    # 4. Reproducción encadenada: YouTube → SoundCloud → Spotify (se abre allá)
+    p.click("#nav >> text=Listas"); p.click(".filas >> text=Mezcla"); p.wait_for_selector("#filas .fila"); p.click("text=Reproducir")
+    est = lambda e: p.wait_for_function("e => FNT.R.estado === e", arg=e)
+    est("sonando"); ver(p.evaluate("__yt.id") == "aaaaaaaaaa1" and p.is_visible("#v-yt"), "suena YouTube, con el video a la vista")
+    ver(p.locator("#v-yt").bounding_box()["height"] >= 200, "el video mide al menos 200 px"); cuantos(p, "#filas .suena", 1, "señala el tema que suena"); p.wait_for_timeout(700); foto(p, "05-sonando")
+    p.evaluate("__yt.est(0)"); p.wait_for_function("() => FNT.R.link.p === 'sc' && FNT.R.estado === 'sonando'"); ver("tracks%2F501" in p.evaluate("__sc.url"), "sigue SoundCloud")
+    p.click('#ctl [data-a="alternar"]'); est("pausa"); p.click('#ctl [data-a="alternar"]'); est("sonando")
+    p.evaluate("__sc.on.finish()"); est("afuera"); ver(p.is_visible("#v-af a.btn") and "open.spotify.com" in p.get_attribute("#v-af a.btn", "href"), "Spotify se abre en su sitio"); foto(p, "06-spotify")
+    p.click(".ct"); p.wait_for_selector(".grande #cola .fila"); foto(p, "07-grande"); p.go_back(); p.wait_for_function("() => !document.body.classList.contains('grande')"); ver("#/lista/" in p.url, "Atrás cierra el reproductor grande")
+    p.click("#nav >> text=Recientes"); cuantos(p, "#filas .fila", 2, "Recientes: lo que sonó")
+
+    # 5. Video que no se deja reproducir: usa otro link del mismo tema
+    p.evaluate("""() => { const c = [...FNT.D.c.values()].find(c => c.t === 'Omar'); c.l.unshift({ p: 'yt', k: 'c', id: 'bbbbbbbbbb1', u: 'https://www.youtube.com/watch?v=bbbbbbbbbb1' }); FNT.P.tocar([c.id]); }""")
+    p.wait_for_function("() => FNT.R.link.p === 'sc' && FNT.R.estado === 'sonando'"); ver(p.evaluate("() => !![...FNT.D.c.values()].find(c => c.t === 'Omar').l[0].x"), "marca el link caído y prueba otro")
+
+    # 6. Bandcamp: el código para insertar alcanza para que suene acá; el toque arranca la cuenta y después sigue sola
+    p.click("#nav >> text=Agregar"); p.fill("#ag", '<iframe style="border:0" src="https://bandcamp.com/EmbeddedPlayer/track=901/size=large/" seamless><a href="https://bestiabebe.bandcamp.com/track/un-tema">Un tema de Bandcamp by Bestia Bebé</a></iframe>')
+    p.wait_for_selector('[data-a="agGuardar"]:not([disabled])'); ver(p.input_value(".rv [data-f=t]") == "Un tema de Bandcamp" and p.input_value(".rv [data-f=a]") == "Bestia Bebé", "lee el código de Bandcamp"); p.click('[data-a="agGuardar"]'); p.wait_for_timeout(150)
+    p.evaluate("""() => { const x = [...FNT.D.c.values()], b = x.find(c => c.l[0].p === 'bc'), y = x.find(c => c.t === 'Luchador de Boedo'); b.dur = 2; FNT.P.tocar([b.id, y.id]); }"""); est("espera"); ver("Tocá play" in p.inner_text("#son-msg"), "Bandcamp pide el toque"); foto(p, "08-bandcamp")
+    p.click("#v-bc iframe"); est("sonando"); p.wait_for_function("() => FNT.R.link.p === 'yt' && FNT.R.estado === 'sonando'", timeout=9000); ver(True, "al cumplirse la duración, sigue la próxima")
+
+    # 7. Buscar un artista sin ayudante: páginas oficiales y temas de su perfil de SoundCloud
+    p.click("#nav >> text=Agregar"); p.fill("#ag", "bestia"); p.wait_for_selector("#sug li a:has-text('9 discos')"); foto(p, "09-sugerencias"); p.click("#sug li a:has-text('9 discos')")
+    p.wait_for_function("() => document.querySelectorAll('.paginas .chip').length === 5"); ver("Argentina, desde 2011" in p.inner_text("#bu-sub"), "datos del artista")
+    p.wait_for_selector(".cand"); cuantos(p, "#lec iframe", 1, "la lista del canal sale del reproductor oficial")
+    p.click('[data-a="panel"][data-v="sc"]'); p.wait_for_selector(".cand:has-text('El amor ya va a llegar')"); ver("Ya lo tenés" in p.inner_text(".cand:has-text('Omar')"), "marca lo que ya está")
+    p.click(".cand:has-text('El amor') .cuerpo"); foto(p, "10-buscar"); p.click('[data-a="candBib"]'); p.wait_for_timeout(200); ver(p.evaluate("() => [...FNT.D.c.values()].some(c => c.t === 'El amor ya va a llegar' && c.a === 'Bestia Bebé')"), "agrega lo elegido")
+    p.click('.cand:has-text("El amor") [data-a="probar"]') if p.locator('.cand:has-text("El amor") [data-a="probar"]').count() else None
+
+    # 8. Con ayudante: YouTube y Bandcamp desde la app
+    p.goto(BASE + "#/ajustes"); p.fill('[name="u"]', "https://script.google.com/macros/s/AKfy_cb-1/exec"); p.click("text=Guardar y probar"); p.wait_for_function("() => FNT.AJ.ayudante && FNT.F.hayAyudante()"); foto(p, "11-ajustes")
+    p.goto(BASE + "#/buscar/77/Bestia%20Beb%C3%A9"); p.wait_for_selector(".cand:has-text('Patrullas del terror (en vivo)')"); ver(True, "videos del canal oficial, con las versiones distinguidas")
+    p.fill('#pan-a [name="q"]', "winona riders dopamina"); p.click("#pan-a button.pri"); p.wait_for_selector(".cand:has-text('Dopamina')")
+    p.click('[data-a="panel"][data-v="bc"]'); p.wait_for_selector(".cand:has-text('Gracias por la magia')"); p.click("text=Ver temas"); p.wait_for_selector(".cand.hija:has-text('Otro tema')"); p.click(".cand.hija:has-text('Otro tema') .cuerpo"); foto(p, "12-bandcamp-temas")
+    p.click('[data-a="candLista"]'); p.click("#hoja >> text=Mezcla"); p.wait_for_timeout(200); ver(p.evaluate("() => { const l = [...FNT.D.l.values()][0]; return l.s.length === 5 && FNT.D.c.get(l.s[4]).d === 'Gracias por la magia'; }"), "a una lista, con su disco")
+    p.goto(BASE + "#/agregar"); p.fill("#ag", "https://spotify.link/abc123 https://bestiabebe.bandcamp.com/album/gracias"); p.wait_for_selector("text=Traer sus temas uno por uno"); ver(p.input_value(".rv:nth-child(1) [data-f=t]") == "Fuego artificial", "abre links cortos"); p.click("text=Traer sus temas uno por uno"); p.wait_for_function("() => document.querySelectorAll('.rv').length === 3"); ver(True, "un disco se separa en temas"); p.fill("#ag", "")
+
+    # 9. Opciones de un tema, selección múltiple y orden de una lista
+    p.goto(BASE + "#/"); p.click("role=tab[name='Canciones']"); p.wait_for_selector("#filas .fila"); p.click('.fila:has-text("Luchador") [data-a="detalle"]'); p.wait_for_selector("#hoja .links li"); cuantos(p, "#hoja .links li", 2, "links del tema"); foto(p, "13-opciones")
+    p.click("#hoja .links li:nth-child(2) .ln"); p.wait_for_timeout(100); ver(p.evaluate("() => { const c = [...FNT.D.c.values()].find(c => c.t === 'Luchador de Boedo'); return FNT.P.elegir(c).p; }") == "sp", "se puede elegir otro link"); p.click("#hoja .links li:nth-child(1) .ln"); p.click("text=Agregar a Favoritos")
+    p.click('.fila:has-text("Omar") [data-a="detalle"]'); p.click("text=Seleccionar varios"); p.click('.fila:has-text("Fuego artificial") .cuerpo'); ver("2 elegidos" in p.inner_text("#acc"), "selección múltiple"); foto(p, "14-seleccion"); p.click("#acc >> text=Favoritos"); p.wait_for_timeout(150)
+    p.click("#nav >> text=Favoritos"); cuantos(p, "#filas .fila", 3, "tres favoritos")
+    a, b = p.locator("#filas .asa").nth(2).bounding_box(), p.locator("#filas .fila").nth(0).bounding_box(); antes = p.locator("#filas .t").all_inner_texts()
+    p.mouse.move(a["x"] + 15, a["y"] + 20); p.mouse.down(); p.mouse.move(a["x"] + 15, a["y"] - 30, steps=4); p.mouse.move(a["x"] + 15, b["y"] + 5, steps=6); p.mouse.up(); p.wait_for_timeout(200)
+    ver(p.locator("#filas .t").all_inner_texts() == [antes[2], antes[0], antes[1]], "ordena arrastrando")
+
+    # 10. Cuenta: lo armado sin cuenta pasa a la nube y vuelve al recargar; un dispositivo nuevo ve lo mismo
+    total = p.evaluate("FNT.D.c.size"); p.goto(BASE + "#/ajustes"); p.click("text=Entrar con mail"); p.fill('#hoja [name="m"]', "prueba@gmail.com"); p.fill('#hoja [name="p"]', "equivocada"); p.click("#hoja button.pri"); p.wait_for_selector("text=Mail o contraseña incorrectos."); p.fill('#hoja [name="p"]', "correcta"); p.click("#hoja button.pri")
+    p.wait_for_function("() => FNT.D.nube === 'bien'"); p.wait_for_function("n => FNT.D.c.size === n", arg=total); p.reload(); p.wait_for_function("n => window.FNT && FNT.D.nube === 'bien' && FNT.D.c.size === n && FNT.D.l.size === 1", arg=total); ver(True, "biblioteca en la nube")
+    p.evaluate("() => { const c = [...FNT.D.c.values()].find(c => c.t === 'Omar'); document.querySelector('#vista').focus(); }"); p.goto(BASE + "#/"); p.click('.fila:has-text("Omar") [data-a="detalle"]') if p.locator('.fila:has-text("Omar")').count() else p.click("role=tab[name='Canciones']")
+    if not p.locator("#hoja[open]").count(): p.click('.fila:has-text("Omar") [data-a="detalle"]')
+    p.click("text=Eliminar de la biblioteca"); p.click('#hoja [data-a="confirmarSi"]'); p.wait_for_function("n => FNT.D.c.size === n - 1", arg=total); p.reload(); p.wait_for_function("n => window.FNT && FNT.D.nube === 'bien' && FNT.D.c.size === n - 1", arg=total); ver(p.evaluate("() => ![...FNT.D.l.values()][0].s.some(i => !FNT.D.c.has(i))"), "eliminar también en la nube y en las listas")
+    p.goto(BASE + "#/ajustes"); p.click("text=Salir de la cuenta"); p.click('#hoja [data-a="confirmarSi"]'); p.wait_for_function("() => !FNT.D.usuario && FNT.D.c.size === 0"); ver(True, "al salir no queda nada a la vista")
+    ctx.close()
+
+    # 11. Compartir desde el celular, e instalada sin conexión
+    ctx, p = abrir(sw=1); p.goto(BASE + "?compartido_texto=" + urllib.parse.quote("Escuchá esto https://on.soundcloud.com/Xy12")); p.wait_for_selector('[data-a="agGuardar"]:not([disabled])')
+    ver(p.input_value(".rv [data-f=t]") == "Vamos a destruir" and "compartido" not in p.url, "recibe lo compartido"); p.click('[data-a="agGuardar"]'); p.wait_for_timeout(600)
+    p.evaluate("() => navigator.serviceWorker.ready"); p.wait_for_timeout(500); srv_url = BASE; ctx.set_offline(True); p.goto(srv_url); p.wait_for_selector(".grupos"); ver("Bestia Bebé" in p.inner_text("#vista"), "abre sin conexión, con la biblioteca"); ctx.close()
+
+    # 12. Pantalla ancha y tema oscuro, con una biblioteca grande
+    ctx, p = abrir(1280, 800, "dark"); p.goto(BASE); p.wait_for_function("() => window.FNT")
+    p.evaluate("""() => { const A = ['Bestia Bebé', 'Winona Riders', 'Las Ligas Menores', 'Pez', 'Mi Amigo Invencible', 'Buenos Vampiros', 'Las Edades', 'Riel', 'Atrás Hay Truenos', 'Mujer Cebra', 'Fin del Mundo', 'Gativideo', 'Dum Chica', 'Bándalos Chinos'], P = ['yt', 'bc', 'sc', 'sp'], c = [];
+      for (let i = 0; i < 420; i++) { const a = A[(i * 5) % 14], p = P[(i * 3 + (i >> 2)) % 4], q = P[(i + 1) % 4], id = 'x' + i.toString(36).padStart(10, '0'), u = x => ({ yt: { p: 'yt', k: 'c', id, u: 'https://www.youtube.com/watch?v=' + id }, bc: { p: 'bc', k: 'c', id: 5000 + i, u: 'https://x.bandcamp.com/track/' + i }, sc: { p: 'sc', k: 'c', id: 9000 + i, u: 'https://soundcloud.com/x/' + i }, sp: { p: 'sp', k: 'c', id, u: 'https://open.spotify.com/track/' + id } }[x]);
+        c.push({ id: 'c' + i, t: ['Luz de noche', 'Rutas del sur', 'Terraza', 'Verano roto', 'Aviones', 'Domingo largo'][i % 6] + ' ' + (i + 1), a, d: i % 5 ? 'Disco ' + (1 + i % 3) : '', y: i % 5 ? String(2014 + i % 3) : '', n: 1 + i % 12, img: 'https://img.test/' + ['c94f4f', '4f8bc9', 'c9a64f', '4fc97b'][i % 4] + '.svg', dur: 150 + (i * 37) % 200, l: i % 6 ? [u(p)] : p === q ? [u(p)] : [u(p), u(q)], g: [], f: i % 40 ? 0 : 1 + i, c: i }); }
+      const s = c.map(x => x.id); return import('./guardado.js').then(G => G.mezclar({ c, l: [{ id: 'l1', n: 'Para la ruta', s: s.slice(0, 40), c: 1, o: 1 }, { id: 'l2', n: 'Ensayo del jueves', s: s.slice(40, 52), c: 2, o: 2, f: 5 }, { id: 'l3', n: 'Bandas nuevas de La Plata y alrededores', s: s.slice(60, 90), c: 3, o: 3 }] })); }""")
+    p.wait_for_selector(".grupos .letra"); foto(p, "15-ancha-oscura"); p.click("role=tab[name='Canciones']"); p.wait_for_selector("#mas", state="attached"); cuantos(p, "#filas .fila", 150, "la lista larga se dibuja por partes"); p.evaluate("document.querySelector('#vista').scrollTop = 1e6"); p.wait_for_function("() => document.querySelectorAll('#filas .fila').length > 150"); p.evaluate("document.querySelector('#vista').scrollTop = 0")
+    p.click("text=Reproducir"); p.wait_for_selector("#cola .fila"); p.wait_for_timeout(900); foto(p, "16-ancha-cola"); p.click("#nav >> text=Listas"); p.wait_for_selector("text=Ensayo del jueves"); foto(p, "17-listas"); p.click('[data-a="azar"]'); ver(p.evaluate("FNT.R.azar && FNT.R.i === 0"), "aleatorio"); p.click('[data-a="azar"]'); ver(p.evaluate("!FNT.R.azar && FNT.R.cola.length === 420"), "vuelve al orden")
+    p.goto(BASE + "#/artista/Pez"); p.wait_for_selector(".corte"); foto(p, "18-artista-ancha"); ctx.close()
+    nav.close()
+
+ver(not errores, f"errores en la consola: {errores[:5]}")
+ver(not pedidos_raros, f"pedidos no previstos: {pedidos_raros[:5]}")
+print(f"{ok} controles, todos bien")
