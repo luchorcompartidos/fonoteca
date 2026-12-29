@@ -260,6 +260,7 @@ function filaRev(x) {
   const ya = tieneLink(x.l), otra = !ya && mismaCancion(x.a, x.t, x.l.k), traer = x.l.k === "d" && (["yt", "sc", "dz"].includes(x.l.p) || (x.l.p === "bc" && F.hayAyudante()));
   return `<li class="rv" data-r="${x.id}"><i class="p-${x.l.p}"></i><span class="tapa">${tapa(x.img, x.l.p)}</span><div class="campos">
       <input data-f="t" value="${esc(x.t)}" aria-label="Título" placeholder="Título"><input data-f="a" value="${esc(x.a)}" aria-label="Artista" placeholder="Artista${x.a ? "" : " (falta)"}" list="arts">${x.l.k === "c" ? `<input data-f="d" value="${esc(x.d)}" aria-label="Disco" placeholder="Disco">` : ""}
+      ${!x.a && x.quien && x.quien.length ? `<p class="nota quien">¿De quién es? ${x.quien.map((q) => `<button type="button" class="btn chico" data-a="agQuien" data-v="${esc(q)}">${esc(q)}</button>`).join(" ")}</p>` : ""}
       <p class="nota">${esc(p)}${x.l.k === "d" ? ", disco o lista completa" : ""}${x.dur ? ", " + hms(x.dur) : ""}. ${ya ? "Ya lo tenés." : otra ? "Ya tenés este tema: se le suma este link." : ""} ${esc(x.aviso || "")}</p>${traer ? boton("agTraer", "", "Traer sus temas uno por uno") : ""}</div>
     <button type="button" class="ico" data-a="agQuitar" aria-label="Quitar">${ic("x")}</button></li>`;
 }
@@ -298,8 +299,13 @@ async function leerItem(x, ctx) {
   try {
     const d = await F.datosDeLink(x.l, ctx);
     poner(d); x.est = "ok"; pintarRev(x);
-    if (x.l.k === "c" && x.a && !x.d) { const m = await F.completar(x).catch(() => null); if (m) { poner({ d: x.d || m.d, y: x.y || m.y, n: x.n || m.n, dur: x.dur || m.dur, img: x.l.p === "yt" || !x.img ? m.img || x.img : x.img }); pintarRev(x); } }
+    if (!x.a && x.t) { x.quien = await F.quienSera(x.t, x.l.k).catch(() => []); if (x.quien.length) pintarRev(x); }
+    await ubicarEnDisco(x);
   } catch (e) { x.est = "mal"; x.aviso = e.message; pintarRev(x); }
+}
+async function ubicarEnDisco(x) {
+  const poner = (d) => { for (const k in d) if (!x.toc[k]) x[k] = d[k]; };
+  if (x.l.k === "c" && x.a && !x.d) { const m = await F.completar(x).catch(() => null); if (m) { poner({ d: x.d || m.d, y: x.y || m.y, n: x.n || m.n, dur: x.dur || m.dur, img: x.l.p === "yt" || !x.img ? m.img || x.img : x.img }); pintarRev(x); } }
 }
 async function temasDe(l, artista) {   // los temas de un disco o lista, uno por uno
   if (l.p === "bc") return (await F.temasDeBandcamp(l, artista)).items;
@@ -406,7 +412,7 @@ async function cargarPanel(pedido) {
   let hacer = null;
   if (p === "yt" && con) hacer = pedido === "texto" || pedido === "mas-texto" || !o ? async () => { const r = await F.buscarEnYouTube(BU.q || BU.n, deQuien(), pedido === "mas-texto" ? g.sig : ""); g.hecho = "texto"; return r; } : async () => { const r = await F.listaDeYouTube(o, deQuien(), pedido === "mas-canal" ? g.sig : ""); g.hecho = "canal"; return r; };
   else if (p === "yt" && o && /^UC/.test(o.id)) hacer = async () => {
-    if (!g.ids) g.ids = await idsDeLista("UU" + o.id.slice(2), $("#lec"));
+    if (!g.ids) g.ids = await idsDeLista("UULF" + o.id.slice(2), $("#lec")).catch(() => idsDeLista("UU" + o.id.slice(2), $("#lec")));   // UULF: sin videos cortos
     const n = g.items.filter((x) => !x.pegado).length + (g.salto || 0), lote = g.ids.slice(n, n + 24), items = await F.titulosDeYouTube(lote, deQuien());
     g.salto = (g.salto || 0) + lote.length - items.length; g.hecho = "canal";
     return { items, sig: n + 24 < g.ids.length ? "si" : "" };
@@ -634,6 +640,7 @@ const A = {
   // agregar
   pegar: async () => { try { const t = await navigator.clipboard.readText(); if (t.trim()) { const x = $("#ag"); x.value = F.extraerLinks(t).length && F.extraerLinks(AG.texto).length ? AG.texto.trim() + "\n" + t : t; crecer(x); agCambio(x.value); } else aviso("No hay nada copiado."); } catch { $("#ag").focus(); aviso("El navegador no deja leer lo copiado: pegalo en el recuadro."); } },
   agQuitar: (b) => { const id = b.closest("[data-r]").dataset.r; AG.items = AG.items.filter((x) => x.id !== id); if (!AG.items.length) { AG.texto = ""; $("#ag").value = ""; } pintarAg(); },
+  agQuien: (b) => { const x = AG.items.find((y) => y.id === b.closest("[data-r]").dataset.r); x.a = b.dataset.v; x.toc.a = 1; b.blur(); pintarRev(x); ubicarEnDisco(x); },
   agTraer: async (b) => { const x = AG.items.find((y) => y.id === b.closest("[data-r]").dataset.r); b.disabled = true; b.textContent = "Trayendo los temas…"; try { const l = await temasDe(x.l, ""); if (!l.length) throw new Error("No informó temas."); const i = AG.items.indexOf(x); AG.items.splice(i, 1, ...l.map((y) => ({ id: "r" + ++AG.n, l0: { ...y.l }, est: "ok", toc: {}, va: 1, ...y, d: y.d || (x.l.p === "yt" ? "" : x.t) }))); pintarAg(); } catch (e) { x.aviso = "No pude traer los temas: " + e.message; pintarAg(); } },
   agPagina: async (b) => { const x = AG.items.find((y) => y.id === b.closest("[data-r]").dataset.r); b.disabled = true; const d = await F.datosDeLink({ ...x.l }).catch(() => null); const n = (d && !d.aviso && (d.a || d.t)) || decodeURIComponent(x.l.u.replace(/\/$/, "").split(/[/.]+/).filter((y) => !/^(https?:|www|com|bandcamp|channel|artist)$/.test(y)).pop() || "Artista"); Object.assign(BU, { k: ["0", n, ""].join("|"), dz: 0, n, modo: "", img: "", info: { links: [x.l], candidatos: [], buscando: false }, p: PANELES.includes(x.l.p) ? x.l.p : "yt", tocoP: true, sel: new Map(), pag: {}, q: n }); ir(`#/buscar/0/${E(n)}`); },
   agGuardar: async () => {

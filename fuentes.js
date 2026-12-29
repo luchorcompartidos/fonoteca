@@ -292,6 +292,14 @@ export async function completar({ a, t }) {
   return { d: m.p < 2 ? m.al.title : "", y: String(m.al.release_date || "").slice(0, 4), n: m.p < 2 ? n + 1 : 0, img: m.al.cover_medium || "", dur: m.x.duration || r.dur };
 }
 
+// La vista previa de Spotify no dice de quién es: se proponen artistas que tienen un tema (o disco) con ese título
+export async function quienSera(t, k) {
+  const q = String(t).replace(/["\\]/g, " ").trim(), nt = norm(t), n = new Map();
+  const d = await deezer(k === "d" ? "search/album?limit=15&q=" + E(q) : "search?limit=25&q=" + E(`track:"${q}"`), 30);
+  (d.data || []).forEach((x) => { if (x.artist && [x.title, x.title_short].some((y) => y && norm(y) === nt)) n.set(normArtista(x.artist.name), x.artist.name); });
+  return [...n.values()].slice(0, 4);
+}
+
 /* ====================== Artistas ====================== */
 
 export async function sugerirArtistas(texto) {

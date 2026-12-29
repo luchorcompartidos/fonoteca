@@ -57,6 +57,7 @@ def deezer(ruta, q):
         return {"data": [{"id": 77, "name": "Bestia Bebé", "nb_album": 9, "nb_fan": 1000, "picture_medium": "https://img.test/c94f4f.svg"}, {"id": 78, "name": "Bestia", "nb_album": 1, "nb_fan": 3, "picture_medium": ""}]}
     if ruta.startswith("search"):
         if "Luchador" in q: return {"data": [{"id": i, "title": "Luchador de Boedo", "title_short": "Luchador de Boedo", "artist": {"name": "Bestia Bebe"}, "album": {"id": al, "title": "x"}, "duration": 205} for i, al in ((1, 9001), (2, 9002))]}
+        if 'track:"Fuego artificial"' in q and "artist" not in q: return {"data": [{"title": "Fuego Artificial", "title_short": "Fuego Artificial", "artist": {"name": n}} for n in ("Las Ligas Menores", "Otro Grupo")]}
         return {"data": []}
     if ruta == "album/9001": return {"id": 9001, "title": "Éxitos de la radio", "record_type": "compile", "artist": {"name": "Varios"}, "release_date": "2009-01-01", "cover_medium": "", "tracks": {"data": [{"id": 1}]}}
     if ruta == "album/9002": return {"id": 9002, "title": "Jugo de Uva", "record_type": "album", "artist": {"name": "Bestia Bebé"}, "release_date": "2013-05-01", "cover_medium": "https://img.test/4f8bc9.svg", "tracks": {"data": [{"id": 5}, {"id": 2}]}}
@@ -142,7 +143,7 @@ with sync_playwright() as pw:
     ver(filas[0] == ["Luchador de Boedo", "Bestia Bebé", "Jugo de Uva"], f"YouTube: título, artista y disco ({filas[0]})")
     ver(filas[1][:2] == ["Omar", "Bestia Bebé"], f"SoundCloud: título y artista ({filas[1]})")
     ver(filas[2][0] == "Fuego artificial" and filas[2][1] == "", "Spotify: título, y artista a completar")
-    p.fill(".rv:nth-child(3) [data-f=a]", "Las Ligas Menores"); foto(p, "02-agregar")
+    foto(p, "02-agregar"); p.click('.rv:nth-child(3) [data-a="agQuien"]:has-text("Las Ligas Menores")'); ver(p.input_value(".rv:nth-child(3) [data-f=a]") == "Las Ligas Menores", "propone de quién es")
     p.select_option('[data-c="agLista"]', "+"); p.fill('#hoja input', "Mezcla"); p.click("#hoja button.pri"); p.fill("#agEti", "Indie, Viaje")
     p.click('[data-a="agGuardar"]'); p.wait_for_selector("#aviso.ver"); ver("3 temas agregados" in p.inner_text("#aviso"), "aviso de agregados")
 
